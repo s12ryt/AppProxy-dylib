@@ -2,8 +2,8 @@
 // 功能：
 //   read_full / send_all / accept_one / echo_loop  帶逾時的讀寫與 echo 工具
 //   mock_server_listen                             在 127.0.0.1 隨機埠監聽
-//   socks5_handle                                  SOCKS5 交握腳本（記錄 method/帳密/目標）
-//   http_handle                                    HTTP CONNECT 交握腳本（記錄請求行/驗證頭）
+//   socks5_handle                                  SOCKS5 交握腳本（記錄 method/帳密/目標；force_rep 模擬失敗）
+//   http_handle                                    HTTP CONNECT 交握腳本（記錄完整請求；force_status/after_ok 模擬情境）
 //   mock_socks5_serve / mock_http_serve            在新執行緒服務一個連線
 #include "mock_server.h"
 
@@ -129,8 +129,9 @@ static void socks5_handle(int fd, mock_record *rec) {
     rec->target_port = (uint16_t)((p[0] << 8) | p[1]);
 
     uint8_t ok[10] = {5, 0, 0, 1, 0, 0, 0, 0, 0, 0};
+    ok[1] = rec->force_rep;
     if (send_all(fd, ok, sizeof ok) < 0) goto out;
-    rec->ok = true;
+    rec->ok = rec->force_rep == 0;
 out:
     echo_loop(fd);
 }
@@ -187,6 +188,7 @@ static void http_handle(int fd, mock_record *rec) {
         if (len >= 4 && memcmp(buf + len - 4, end, 4) == 0) break;
     }
     buf[len] = 0;
+    snprintf(rec->raw_request, sizeof rec->raw_request, "%s", buf);
 
     char *eol = strchr(buf, '\r');
     if (!eol) goto out;
@@ -196,24 +198,26 @@ static void http_handle(int fd, mock_record *rec) {
     rec->request_line[rl] = 0;
 
     bool auth_ok = true;
+    char got[512] = "";
+    header_value(eol + 2, "Proxy-Authorization", got, sizeof got);
+    snprintf(rec->auth_header, sizeof rec->auth_header, "%s", got);
     if (rec->require_auth) {
-        char got[512] = "", expected[600], raw[256];
+        char expected[600], raw[256], b64[360];
         snprintf(raw, sizeof raw, "%s:%s", rec->user, rec->pass);
-        char b64[360];
         base64(raw, b64, sizeof b64);
         snprintf(expected, sizeof expected, "Basic %s", b64);
-        header_value(eol + 2, "Proxy-Authorization", got, sizeof got);
-        snprintf(rec->auth_header, sizeof rec->auth_header, "%s", got);
         auth_ok = strcmp(got, expected) == 0;
     }
+    char resp[1024];
     if (!auth_ok) {
-        static const char r[] = "HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n";
-        send_all(fd, r, sizeof r - 1);
-        goto out;
+        snprintf(resp, sizeof resp, "HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n");
+    } else if (rec->force_status) {
+        snprintf(resp, sizeof resp, "%s\r\nContent-Length: 0\r\n\r\n", rec->force_status);
+    } else {
+        snprintf(resp, sizeof resp, "HTTP/1.1 200 Connection established\r\n\r\n%s", rec->after_ok ? rec->after_ok : "");
     }
-    static const char r[] = "HTTP/1.1 200 Connection established\r\n\r\n";
-    if (send_all(fd, r, sizeof r - 1) < 0) goto out;
-    rec->ok = true;
+    if (send_all(fd, resp, strlen(resp)) < 0) goto out;
+    rec->ok = auth_ok && !rec->force_status;
 out:
     echo_loop(fd);
 }

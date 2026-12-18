@@ -10,8 +10,8 @@
 - [x] 促成建置方式：GitHub Actions（`gh` 已登入 `s12ryt`，具 repo/workflow 權限）。
 
 ### 實作待辦（依 TDD 輪次）
-- [ ] R1 APProxyURL 解析
-- [ ] R2 APSocks5 + APHTTPConnect 握手
+- [x] R1 APProxyURL 解析（CI 全綠，run 50409956235）
+- [ ] R2 APNetIO + APSocks5 + APHTTPConnect 握手
 - [ ] R3 APFakeIP + APRule
 - [ ] R4 APConfig
 - [ ] R5 APHookURLSession + APHookSocket 端到端
