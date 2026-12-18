@@ -84,9 +84,11 @@ static BOOL ap_bool(id v, BOOL fallback) { return [v isKindOfClass:[NSNumber cla
     if (ap_string(d[@"dnsMode"])) c.dnsMode = ap_string(d[@"dnsMode"]);
     if (ap_string(d[@"defaultMode"])) c.defaultMode = ap_string(d[@"defaultMode"]);
     if ([d[@"bypass"] isKindOfClass:[NSArray class]]) {
-        c.bypass = [d[@"bypass"] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id v, NSDictionary *b) {
-            return [v isKindOfClass:[NSString class]] && [(NSString *)v length] > 0;
-        }]];
+        NSMutableArray *bypass = [NSMutableArray array];
+        for (id v in (NSArray *)d[@"bypass"]) {
+            if ([v isKindOfClass:[NSString class]] && [(NSString *)v length] > 0) [bypass addObject:v];
+        }
+        c.bypass = bypass;
     }
     NSMutableDictionary *apps = [NSMutableDictionary dictionary];
     if ([d[@"apps"] isKindOfClass:[NSDictionary class]]) {
@@ -134,7 +136,7 @@ static BOOL ap_bool(id v, BOOL fallback) { return [v isKindOfClass:[NSNumber cla
 }
 
 - (BOOL)shouldProxyBundleID:(NSString *)bundleID host:(NSString *)host {
-    if (!self.enabled || ![self effectiveModeForBundleID:bundleID] isEqualToString:APModeProxy]) return NO;
+    if (!self.enabled || ![[self effectiveModeForBundleID:bundleID] isEqualToString:APModeProxy]) return NO;
     if (host.length == 0) return YES;
     return ap_rule_match(_rules, host.UTF8String) == 0;
 }
