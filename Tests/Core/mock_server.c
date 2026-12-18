@@ -10,6 +10,7 @@
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <netinet/in.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -118,8 +119,7 @@ static void socks5_handle(int fd, mock_record *rec) {
         inet_ntop(AF_INET6, a, rec->target_host, sizeof rec->target_host);
     } else if (req[3] == 3) {
         uint8_t l;
-        if (read_full(fd, &l, 1) < 0 || l >= sizeof rec->target_host) goto out;
-        if (read_full(fd, rec->target_host, l) < 0) goto out;
+        if (read_full(fd, &l, 1) < 0 || read_full(fd, rec->target_host, l) < 0) goto out;
         rec->target_host[l] = 0;
     } else {
         goto out;

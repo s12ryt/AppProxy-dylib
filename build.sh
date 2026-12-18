@@ -2,7 +2,7 @@
 # build.sh — 建置 iOS arm64 的 AppProxy.dylib（需 macOS + Xcode）
 # 流程：1) 編譯第三方 fishhook.c（不套 -Werror）  2) 編譯其餘來源並連結  3) ad-hoc 簽名
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")"
 shopt -s nullglob
 SDK=$(xcrun --sdk iphoneos --show-sdk-path)
 mkdir -p build
