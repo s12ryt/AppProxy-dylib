@@ -7,6 +7,7 @@
 //   ap_fakeip_is_fake     是否落在 198.18.0.0/15
 #include "APFakeIP.h"
 
+#include <arpa/inet.h>
 #include <ctype.h>
 #include <pthread.h>
 #include <stdlib.h>
