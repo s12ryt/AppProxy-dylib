@@ -30,7 +30,8 @@ AP_TEST(loads_valid_json) {
     AP_ASSERT_NS_EQ(c.proxyURL, "socks5://u:p@127.0.0.1:1080");
     AP_ASSERT_NS_EQ(c.dnsMode, "fakeip");
     AP_ASSERT_EQ(c.bypass.count, 2);
-    AP_ASSERT_NS_EQ(c.bypass[1], "10.0.0.0/8");
+    AP_ASSERT(c.bypass.count > 1);
+    if (c.bypass.count > 1) AP_ASSERT_NS_EQ(c.bypass[1], "10.0.0.0/8");
     AP_ASSERT_NS_EQ(c.defaultMode, "direct");
     AP_ASSERT_NS_EQ(c.apps[@"a.x"], "proxy");
     AP_ASSERT_NS_EQ(c.apps[@"b.y"], "default");
