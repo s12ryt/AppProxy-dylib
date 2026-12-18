@@ -14,9 +14,9 @@ AP_TEST(defaults_when_file_missing) {
     APConfig *c = [APConfig loadFromPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"ap_no_such.json"]];
     AP_ASSERT(c != nil);
     AP_ASSERT_EQ(c.enabled, 0);
-    AP_ASSERT_STR_EQ(c.proxyURL, "");
-    AP_ASSERT_STR_EQ(c.dnsMode, "auto");
-    AP_ASSERT_STR_EQ(c.defaultMode, "proxy");
+    AP_ASSERT_NS_EQ(c.proxyURL, "");
+    AP_ASSERT_NS_EQ(c.dnsMode, "auto");
+    AP_ASSERT_NS_EQ(c.defaultMode, "proxy");
     AP_ASSERT_EQ(c.bypass.count, 0);
     AP_ASSERT_EQ(c.apps.count, 0);
 }
@@ -27,20 +27,20 @@ AP_TEST(loads_valid_json) {
                                                   "\"defaultMode\":\"direct\",\"apps\":{\"a.x\":{\"mode\":\"proxy\"},\"b.y\":{\"mode\":\"default\"}}}");
     APConfig *c = [APConfig loadFromPath:path];
     AP_ASSERT_EQ(c.enabled, 1);
-    AP_ASSERT_STR_EQ(c.proxyURL, "socks5://u:p@127.0.0.1:1080");
-    AP_ASSERT_STR_EQ(c.dnsMode, "fakeip");
+    AP_ASSERT_NS_EQ(c.proxyURL, "socks5://u:p@127.0.0.1:1080");
+    AP_ASSERT_NS_EQ(c.dnsMode, "fakeip");
     AP_ASSERT_EQ(c.bypass.count, 2);
-    AP_ASSERT_STR_EQ(c.bypass[1], "10.0.0.0/8");
-    AP_ASSERT_STR_EQ(c.defaultMode, "direct");
-    AP_ASSERT_STR_EQ(c.apps[@"a.x"], "proxy");
-    AP_ASSERT_STR_EQ(c.apps[@"b.y"], "default");
+    AP_ASSERT_NS_EQ(c.bypass[1], "10.0.0.0/8");
+    AP_ASSERT_NS_EQ(c.defaultMode, "direct");
+    AP_ASSERT_NS_EQ(c.apps[@"a.x"], "proxy");
+    AP_ASSERT_NS_EQ(c.apps[@"b.y"], "default");
 }
 
 AP_TEST(bad_json_falls_back_to_defaults) {
     APConfig *c = [APConfig loadFromPath:write_json(@"ap_bad.json", @"{not json")];
     AP_ASSERT_EQ(c.enabled, 0);
-    AP_ASSERT_STR_EQ(c.proxyURL, "");
-    AP_ASSERT_STR_EQ(c.defaultMode, "proxy");
+    AP_ASSERT_NS_EQ(c.proxyURL, "");
+    AP_ASSERT_NS_EQ(c.defaultMode, "proxy");
     c = [APConfig loadFromPath:write_json(@"ap_arr.json", @"[1,2]")];
     AP_ASSERT(c != nil);
     AP_ASSERT_EQ(c.apps.count, 0);
@@ -49,9 +49,9 @@ AP_TEST(bad_json_falls_back_to_defaults) {
 AP_TEST(partial_json_uses_defaults_for_missing_fields) {
     APConfig *c = [APConfig loadFromPath:write_json(@"ap_partial.json", @"{\"enabled\":true,\"apps\":{\"a\":\"direct\",\"b\":5}}")];
     AP_ASSERT_EQ(c.enabled, 1);
-    AP_ASSERT_STR_EQ(c.proxyURL, "");
-    AP_ASSERT_STR_EQ(c.dnsMode, "auto");
-    AP_ASSERT_STR_EQ(c.apps[@"a"], "direct");
+    AP_ASSERT_NS_EQ(c.proxyURL, "");
+    AP_ASSERT_NS_EQ(c.dnsMode, "auto");
+    AP_ASSERT_NS_EQ(c.apps[@"a"], "direct");
     AP_ASSERT(c.apps[@"b"] == nil);
 }
 
@@ -67,25 +67,25 @@ AP_TEST(save_roundtrip) {
     AP_ASSERT_EQ([c saveToPath:path], 1);
     APConfig *r = [APConfig loadFromPath:path];
     AP_ASSERT_EQ(r.enabled, 1);
-    AP_ASSERT_STR_EQ(r.proxyURL, "http://user:pass@127.0.0.1:8001");
-    AP_ASSERT_STR_EQ(r.dnsMode, "local");
+    AP_ASSERT_NS_EQ(r.proxyURL, "http://user:pass@127.0.0.1:8001");
+    AP_ASSERT_NS_EQ(r.dnsMode, "local");
     AP_ASSERT_EQ(r.bypass.count, 1);
-    AP_ASSERT_STR_EQ(r.apps[@"com.x"], "direct");
-    AP_ASSERT_STR_EQ(r.apps[@"com.y"], "default");
+    AP_ASSERT_NS_EQ(r.apps[@"com.x"], "direct");
+    AP_ASSERT_NS_EQ(r.apps[@"com.y"], "default");
 }
 
 AP_TEST(effective_mode) {
     APConfig *c = [[APConfig alloc] init];
     c.apps = @{@"a": APModeDirect, @"b": APModeProxy, @"d": APModeDefault};
-    AP_ASSERT_STR_EQ([c effectiveModeForBundleID:@"a"], "direct");
-    AP_ASSERT_STR_EQ([c effectiveModeForBundleID:@"b"], "proxy");
-    AP_ASSERT_STR_EQ([c effectiveModeForBundleID:@"d"], "proxy");
-    AP_ASSERT_STR_EQ([c effectiveModeForBundleID:@"zzz"], "proxy");
-    AP_ASSERT_STR_EQ([c effectiveModeForBundleID:nil], "proxy");
+    AP_ASSERT_NS_EQ([c effectiveModeForBundleID:@"a"], "direct");
+    AP_ASSERT_NS_EQ([c effectiveModeForBundleID:@"b"], "proxy");
+    AP_ASSERT_NS_EQ([c effectiveModeForBundleID:@"d"], "proxy");
+    AP_ASSERT_NS_EQ([c effectiveModeForBundleID:@"zzz"], "proxy");
+    AP_ASSERT_NS_EQ([c effectiveModeForBundleID:nil], "proxy");
     c.defaultMode = APModeDirect;
-    AP_ASSERT_STR_EQ([c effectiveModeForBundleID:@"d"], "direct");
-    AP_ASSERT_STR_EQ([c effectiveModeForBundleID:@"zzz"], "direct");
-    AP_ASSERT_STR_EQ([c effectiveModeForBundleID:@"b"], "proxy");
+    AP_ASSERT_NS_EQ([c effectiveModeForBundleID:@"d"], "direct");
+    AP_ASSERT_NS_EQ([c effectiveModeForBundleID:@"zzz"], "direct");
+    AP_ASSERT_NS_EQ([c effectiveModeForBundleID:@"b"], "proxy");
 }
 
 AP_TEST(proxy_url_parse) {
