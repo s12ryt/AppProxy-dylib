@@ -1,0 +1,29 @@
+name: CI
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  core:
+    name: Core tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run core tests
+        run: bash Tests/run_core.sh
+
+  ios:
+    name: ObjC tests + build dylib
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run ObjC tests
+        run: bash Tests/run_objc.sh
+      - name: Build AppProxy.dylib
+        run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AppProxy-dylib
+          path: build/AppProxy.dylib

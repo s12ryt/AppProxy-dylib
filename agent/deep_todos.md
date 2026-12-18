@@ -1,0 +1,20 @@
+# deep_todos.md — 完整任務歷史
+
+## 2026-12-19 專案建立
+
+### 調研（已完成）
+- [x] 確認 LiveContainer tweak 機制：TweakLoader 載入順序 ElleKit → 全域 Tweaks → app 指定資料夾；LC 自動簽名 tweak。
+- [x] 找到 LC 保留接口 `LCLoadTweaksToSelf`（`LCBootstrap.m:941`），設定頁開發者模式有 Toggle（`LCSettingsView.swift:324`，版本資訊點 5 下）。
+- [x] 確認角色判定依據：guest 行程有 `CFFIXED_USER_HOME`/`HOME` 被改（`LCBootstrap.m:283-284`），LC 自身無。
+- [x] 確認 LC app 清單可用 ObjC 類別 `LCAppInfo`（`LiveContainerSwiftUI/Models/LCAppInfo.h`）。
+- [x] 促成建置方式：GitHub Actions（`gh` 已登入 `s12ryt`，具 repo/workflow 權限）。
+
+### 實作待辦（依 TDD 輪次）
+- [ ] R1 APProxyURL 解析
+- [ ] R2 APSocks5 + APHTTPConnect 握手
+- [ ] R3 APFakeIP + APRule
+- [ ] R4 APConfig
+- [ ] R5 APHookURLSession + APHookSocket 端到端
+- [ ] iOS 入口角色判定 + connectx/getaddrinfo
+- [ ] iOS UI 浮鈕 + 設定頁
+- [ ] 建置驗證 + README + 代碼審視
