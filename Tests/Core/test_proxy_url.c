@@ -97,7 +97,7 @@ AP_TEST(credential_errors) {
 
 AP_TEST(too_long) {
     ap_proxy_url u;
-    char url[1024], longhost[AP_URL_HOST_MAX], longuser[AP_URL_CRED_MAX];
+    char url[1024], longhost[AP_URL_HOST_MAX + 1], longuser[AP_URL_CRED_MAX + 1];
     memset(longhost, 'a', sizeof longhost - 1);
     longhost[sizeof longhost - 1] = 0;
     memset(longuser, 'u', sizeof longuser - 1);
