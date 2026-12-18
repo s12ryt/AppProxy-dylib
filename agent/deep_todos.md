@@ -11,7 +11,7 @@
 
 ### 實作待辦（依 TDD 輪次）
 - [x] R1 APProxyURL 解析（CI 全綠，run 50409956235）
-- [ ] R2 APNetIO + APSocks5 + APHTTPConnect 握手
+- [x] R2 APNetIO + APSocks5 + APHTTPConnect 握手（CI run 50411774620 全綠）
 - [ ] R3 APFakeIP + APRule
 - [ ] R4 APConfig
 - [ ] R5 APHookURLSession + APHookSocket 端到端
