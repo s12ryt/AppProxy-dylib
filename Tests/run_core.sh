@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CC="${1:-${CC:-cc}}"
-CFLAGS=(-std=c11 -Wall -Wextra -Werror -pthread -I Sources/Core -I Tests)
+CFLAGS=(-std=gnu11 -Wall -Wextra -Werror -pthread -I Sources/Core -I Tests)
 shopt -s nullglob
 srcs=(Sources/Core/*.c)
 tests=(Tests/Core/test_*.c)
