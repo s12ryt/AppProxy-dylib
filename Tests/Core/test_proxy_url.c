@@ -1,5 +1,5 @@
 // test_proxy_url.c — APProxyURL 解析測試（R1）
-// 案例：帳密 / SOCKS5 / socks5h / IPv6 / 預設埠 / percent-encoding / 各類錯誤
+// 案例：帳密 / SOCKS5 / socks5h / IPv6 / 預設埠 / percent-encoding / 各類錯誤 / socks:// 別名 / base64 帳密自動解碼
 #include "APProxyURL.h"
 #include "ap_test.h"
 #include <string.h>
@@ -117,6 +117,30 @@ AP_TEST(strerror_nonempty) {
     AP_ASSERT(ap_url_strerror(AP_URL_ERR_CRED)[0] != '\0');
 }
 
+AP_TEST(socks_scheme_alias) {
+    ap_proxy_url u;
+    AP_ASSERT_EQ(ap_proxy_url_parse("socks://127.0.0.1:23959", &u), AP_URL_OK);
+    AP_ASSERT_EQ(u.scheme, AP_PROXY_SOCKS5);
+    AP_ASSERT_STR_EQ(u.host, "127.0.0.1");
+    AP_ASSERT_EQ(u.port, 23959);
+}
+
+AP_TEST(base64_userinfo_decoded) {
+    ap_proxy_url u; // 機場 / Shadowrocket 式分享連結：socks://base64(user:pass)@host:port
+    AP_ASSERT_EQ(ap_proxy_url_parse("socks://MGI2ZjI1ZGI6OTJmMTg0NTI2N2Qx@35.209.193.201:23959", &u), AP_URL_OK);
+    AP_ASSERT_STR_EQ(u.user, "0b6f25db");
+    AP_ASSERT_STR_EQ(u.pass, "92f1845267d1");
+    AP_ASSERT_STR_EQ(u.host, "35.209.193.201");
+    AP_ASSERT_EQ(u.port, 23959);
+}
+
+AP_TEST(base64_userinfo_without_colon_kept_verbatim) {
+    ap_proxy_url u;
+    AP_ASSERT_EQ(ap_proxy_url_parse("socks5://dXNlcg==@127.0.0.1:1080", &u), AP_URL_OK);
+    AP_ASSERT_STR_EQ(u.user, "dXNlcg=="); // 解開是 "user"，沒有冒號 → 當一般使用者名稱
+    AP_ASSERT_STR_EQ(u.pass, "");
+}
+
 int main(void) {
     AP_RUN(http_with_credentials);
     AP_RUN(socks5_no_credentials);
@@ -130,5 +154,8 @@ int main(void) {
     AP_RUN(credential_errors);
     AP_RUN(too_long);
     AP_RUN(strerror_nonempty);
+    AP_RUN(socks_scheme_alias);
+    AP_RUN(base64_userinfo_decoded);
+    AP_RUN(base64_userinfo_without_colon_kept_verbatim);
     AP_SUMMARY();
 }

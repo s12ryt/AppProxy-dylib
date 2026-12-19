@@ -1,5 +1,5 @@
 // test_config.m — APConfig 設定模型測試（R4）
-// 案例：缺檔預設 / 有效 JSON / 壞 JSON / 缺欄位 / 儲存往返 / 有效模式 / URL 解析 / bypass / remoteDNS / bypassText
+// 案例：缺檔預設 / 有效 JSON / 壞 JSON / 缺欄位 / 儲存往返 / 有效模式 / URL 解析 / bypass / remoteDNS / bypassText / socks:// 別名
 #import "APConfig.h"
 #import "ap_test.h"
 
@@ -147,6 +147,18 @@ AP_TEST(bypass_text_empty_clears) {
     AP_ASSERT_EQ(c.bypass.count, 0);
 }
 
+AP_TEST(socks_alias_url_parses) {
+    APConfig *c = [[APConfig alloc] init];
+    c.proxyURL = @"socks://MGI2ZjI1ZGI6OTJmMTg0NTI2N2Qx@35.209.193.201:23959";
+    ap_proxy_url u;
+    AP_ASSERT_EQ([c proxyURLParsed:&u], 1);
+    AP_ASSERT_EQ(u.scheme, AP_PROXY_SOCKS5);
+    AP_ASSERT_STR_EQ(u.user, "0b6f25db");
+    AP_ASSERT_STR_EQ(u.pass, "92f1845267d1");
+    c.proxyURL = @"ftp://127.0.0.1:1";
+    AP_ASSERT_EQ([c proxyURLParsed:&u], 0);
+}
+
 AP_TEST(config_path_ends_with_json) {
     AP_ASSERT([[[APConfig configPathBesideImage] lastPathComponent] isEqualToString:@"AppProxy.json"]);
 }
@@ -165,6 +177,7 @@ int main(void) {
         AP_RUN(bypass_text_roundtrip);
         AP_RUN(bypass_text_empty_clears);
         AP_RUN(config_path_ends_with_json);
+        AP_RUN(socks_alias_url_parses);
         AP_SUMMARY();
     }
 }

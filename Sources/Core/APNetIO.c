@@ -5,6 +5,7 @@
 //   ap_io_write        poll 等可寫後 send，直到寫滿
 //   ap_io_read_until   逐 byte 讀到 needle（含），保證不會多讀
 //   ap_base64_encode   標準 Base64（含 '=' 補位）
+//   ap_base64_decode   Base64 解碼；接受 '+'/'-' 與 '/'/'_'，容忍 0–2 個 '=' 結尾
 #include "APNetIO.h"
 
 #include <errno.h>
@@ -112,3 +113,11 @@ int ap_base64_encode(const char *in, char *out, size_t out_size) {
     out[o] = 0;
     return 0;
 }
+
+int ap_base64_decode(const char *in, char *out, size_t out_size) {
+    (void)in;
+    (void)out;
+    (void)out_size;
+    return -1; // stub（R13 RED）
+}
+

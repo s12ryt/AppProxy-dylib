@@ -1,7 +1,8 @@
 // test_entry.m — APEntry 入口流程測試（R6）
 // 案例：guest 判定依 CFFIXED_USER_HOME / 缺檔回 nil / 解析 JSON 欄位 / nil 設定時 URLSession 不注入且 socket 直連 /
 //      套用設定後 URLSession 含代理字典且 connect 經 mock SOCKS5 轉送 / 非 guest 行程啟動時不載入 dylib 旁的設定 /
-//      CFFIXED_USER_HOME 等於 LC_HOME_PATH 視為 LC 主行程而非 guest / 啟動時 log 記錄環境變數供診斷
+//      CFFIXED_USER_HOME 等於 LC_HOME_PATH 視為 LC 主行程而非 guest / 啟動時 log 記錄環境變數供診斷 /
+//      套用設定時代理 URL 無效會在 log 標示
 #import <CFNetwork/CFNetwork.h>
 #import <Foundation/Foundation.h>
 
@@ -118,6 +119,20 @@ AP_TEST(start_logs_environment) {
     [[NSFileManager defaultManager] removeItemAtPath:log error:nil];
 }
 
+AP_TEST(install_flags_invalid_proxy_url) {
+    NSString *log = [NSTemporaryDirectory() stringByAppendingPathComponent:@"ap_entry_badurl.log"];
+    APLogSetPath(log);
+    APConfig *c = [[APConfig alloc] init];
+    c.enabled = YES;
+    c.proxyURL = @"ftp://127.0.0.1:1";
+    APEntryInstallConfig(c);
+    APEntryInstallConfig([[APConfig alloc] init]); // 還原為未啟用，避免影響後續案例
+    NSString *text = [NSString stringWithContentsOfFile:log encoding:NSUTF8StringEncoding error:nil];
+    AP_ASSERT([text containsString:@"invalid proxy URL"]);
+    APLogSetPath(nil);
+    [[NSFileManager defaultManager] removeItemAtPath:log error:nil];
+}
+
 int main(void) {
     AP_RUN(guest_detection_follows_env);
     AP_RUN(guest_detection_uses_lc_home);
@@ -127,5 +142,6 @@ int main(void) {
     AP_RUN(install_config_wires_urlsession_and_socket);
     AP_RUN(start_without_guest_env_installs_nothing);
     AP_RUN(start_logs_environment);
+    AP_RUN(install_flags_invalid_proxy_url);
     AP_SUMMARY();
 }
