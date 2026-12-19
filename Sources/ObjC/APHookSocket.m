@@ -1,24 +1,175 @@
 // APHookSocket.m — BSD socket 層攔截實作
 // 功能：
-//   +setCurrentConfig: / +setCurrentBundleID:   設定來源（執行緒安全）
-//   +install                                    fishhook rebind connect / getaddrinfo（冪等）
-//   ap_connect / ap_getaddrinfo                 攔截函式：判斷後轉送代理或原樣放行
+//   current_config / current_bundle_id   os_unfair_lock 保護的設定讀取（bundle ID 未設時取 mainBundle）
+//   +install                             fishhook rebind connect / getaddrinfo（dispatch_once，冪等）
+//   ap_getaddrinfo                       remote DNS：網域 → fake-IP；IP 字串與非代理流量交原函式
+//   ap_relay_connect                     連代理並交握；成功後以 dup2 讓呼叫者的 fd 接上隧道，失敗回 errno
+//   ap_connect                           connect 攔截入口：AF_INET 以外、不需代理或連到代理本身者原樣放行
 #import "APHookSocket.h"
 
 #import "APConfig.h"
 
-static APConfig *sConfig;
+#include "APFakeIP.h"
+#include "APHTTPConnect.h"
+#include "APNetIO.h"
+#include "APSocks5.h"
+#include "fishhook.h"
+
+#import <os/lock.h>
+
+#include <arpa/inet.h>
+#include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+#define AP_HANDSHAKE_TIMEOUT_MS 10000
+#define AP_FAKEIP_CAPACITY 1024
+
+static os_unfair_lock sLock = OS_UNFAIR_LOCK_INIT;
+static __strong APConfig *sConfig;
 static NSString *sBundleID;
+static ap_fakeip_t *sFakeIP;
+
+static int (*orig_connect)(int, const struct sockaddr *, socklen_t);
+static int (*orig_getaddrinfo)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
+static __thread int tInHook; // 連代理期間的巢狀 connect / getaddrinfo 一律放行
+
+static APConfig *current_config(void) {
+    os_unfair_lock_lock(&sLock);
+    APConfig *c = sConfig;
+    os_unfair_lock_unlock(&sLock);
+    return c;
+}
+
+static NSString *current_bundle_id(void) {
+    os_unfair_lock_lock(&sLock);
+    NSString *b = sBundleID;
+    os_unfair_lock_unlock(&sLock);
+    return b ?: NSBundle.mainBundle.bundleIdentifier;
+}
+
+// 取出 IPv4 目標（network byte order）與埠；非 AF_INET 回 0
+static int ap_ipv4_target(const struct sockaddr *sa, socklen_t len, uint32_t *ip, uint16_t *port) {
+    if (!sa || sa->sa_family != AF_INET || len < sizeof(struct sockaddr_in)) return 0;
+    const struct sockaddr_in *a = (const void *)sa;
+    *ip = a->sin_addr.s_addr;
+    *port = ntohs(a->sin_port);
+    return 1;
+}
+
+static int ap_relay_connect(int fd, const ap_proxy_url *u, const char *host, uint16_t port) {
+    tInHook = 1;
+    int pfd = ap_io_connect(u->host, u->port, AP_HANDSHAKE_TIMEOUT_MS), err = ECONNREFUSED;
+    if (pfd >= 0) {
+        int rc = u->scheme == AP_PROXY_SOCKS5
+                     ? ap_socks5_handshake(pfd, host, port, u->user, u->pass, AP_HANDSHAKE_TIMEOUT_MS)
+                     : ap_http_connect(pfd, host, port, u->user, u->pass, AP_HANDSHAKE_TIMEOUT_MS);
+        if (rc == 0) {
+            int flags = fcntl(fd, F_GETFL, 0);
+            err = dup2(pfd, fd) < 0 ? EBADF : 0; // 呼叫者的 fd 改指向代理隧道
+            if (!err && flags >= 0) fcntl(fd, F_SETFL, flags);
+        } else if (rc == AP_SOCKS5_ERR_AUTH || rc == AP_HTTP_ERR_AUTH) {
+            err = EACCES;
+        }
+        close(pfd);
+    }
+    tInHook = 0;
+    errno = err;
+    return err ? -1 : 0;
+}
+
+static int ap_connect(int fd, const struct sockaddr *addr, socklen_t len) {
+    APConfig *cfg = current_config();
+    uint32_t ip;
+    uint16_t port;
+    if (tInHook || !cfg.enabled || !ap_ipv4_target(addr, len, &ip, &port)) return orig_connect(fd, addr, len);
+    ap_proxy_url u;
+    if (![cfg proxyURLParsed:&u]) return orig_connect(fd, addr, len);
+
+    char host[256];
+    if (ap_fakeip_is_fake(ip)) {
+        const char *domain = [cfg remoteDNS] ? ap_fakeip_reverse(sFakeIP, ip) : NULL;
+        if (!domain || snprintf(host, sizeof host, "%s", domain) >= (int)sizeof host) return orig_connect(fd, addr, len);
+    } else {
+        if (!inet_ntop(AF_INET, &ip, host, sizeof host)) return orig_connect(fd, addr, len);
+        if (port == u.port && strcmp(host, u.host) == 0) return orig_connect(fd, addr, len); // 目標就是代理本身
+    }
+    if (![cfg shouldProxyBundleID:current_bundle_id() host:[NSString stringWithUTF8String:host]]) {
+        return orig_connect(fd, addr, len);
+    }
+    return ap_relay_connect(fd, &u, host, port);
+}
+
+static int ap_getaddrinfo(const char *node, const char *service, const struct addrinfo *hints, struct addrinfo **res) {
+    APConfig *cfg = current_config();
+    struct in_addr literal;
+    if (tInHook || !cfg.enabled || ![cfg remoteDNS] || !node || !res || !sFakeIP) goto original;
+    if (strchr(node, ':') || inet_pton(AF_INET, node, &literal) == 1) goto original;
+    if (hints && ((hints->ai_flags & AI_NUMERICHOST) || hints->ai_family == AF_INET6)) goto original;
+
+    char *end;
+    long port = service ? strtol(service, &end, 10) : 0;
+    if (service && (*end || port <= 0 || port > 65535)) goto original;
+    if (![cfg shouldProxyBundleID:current_bundle_id() host:@(node)]) goto original;
+    uint32_t ip;
+    if (!ap_fakeip_lookup(sFakeIP, node, &ip)) goto original;
+
+    struct addrinfo *ai = calloc(1, sizeof *ai);
+    struct sockaddr_in *sa = calloc(1, sizeof *sa);
+    if (!ai || !sa) {
+        free(ai);
+        free(sa);
+        return EAI_MEMORY;
+    }
+    sa->sin_len = sizeof *sa, sa->sin_family = AF_INET, sa->sin_port = htons((uint16_t)port), sa->sin_addr.s_addr = ip;
+    ai->ai_family = AF_INET;
+    ai->ai_socktype = hints && hints->ai_socktype ? hints->ai_socktype : SOCK_STREAM;
+    ai->ai_protocol = hints && hints->ai_protocol ? hints->ai_protocol
+                                                  : (ai->ai_socktype == SOCK_DGRAM ? IPPROTO_UDP : IPPROTO_TCP);
+    ai->ai_addrlen = sizeof *sa, ai->ai_addr = (struct sockaddr *)sa;
+    *res = ai;
+    return 0;
+
+original:
+    return orig_getaddrinfo(node, service, hints, res);
+}
 
 @implementation APHookSocket
 
-+ (void)setCurrentConfig:(APConfig *)config { sConfig = config; }
++ (void)setCurrentConfig:(APConfig *)config {
+    os_unfair_lock_lock(&sLock);
+    sConfig = config;
+    os_unfair_lock_unlock(&sLock);
+}
 
-+ (void)setCurrentBundleID:(NSString *)bundleID { sBundleID = bundleID; }
++ (void)setCurrentBundleID:(NSString *)bundleID {
+    os_unfair_lock_lock(&sLock);
+    sBundleID = bundleID;
+    os_unfair_lock_unlock(&sLock);
+}
 
 + (void)install {
-    (void)sConfig;
-    (void)sBundleID;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        sFakeIP = ap_fakeip_create(AP_FAKEIP_CAPACITY);
+        struct rebinding rb[2] = {
+            {"connect", (void *)ap_connect, (void **)&orig_connect},
+            {"getaddrinfo", (void *)ap_getaddrinfo, (void **)&orig_getaddrinfo},
+        };
+        rebind_symbols(rb, 2);
+        if (!orig_connect) orig_connect = (int (*)(int, const struct sockaddr *, socklen_t))dlsym(RTLD_NEXT, "connect");
+        if (!orig_getaddrinfo) {
+            orig_getaddrinfo = (int (*)(const char *, const char *, const struct addrinfo *, struct addrinfo **))dlsym(
+                RTLD_NEXT, "getaddrinfo");
+        }
+    });
 }
 
 @end

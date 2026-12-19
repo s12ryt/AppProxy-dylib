@@ -1,6 +1,6 @@
 // mock_server.c — 測試用 mock 代理伺服器實作
 // 功能：
-//   read_full / send_all / accept_one / echo_loop  帶逾時的讀寫與 echo 工具
+//   read_full / send_all / accept_one / echo_loop  帶逾時的讀寫、accept 與 echo 工具
 //   mock_server_listen                             在 127.0.0.1 隨機埠監聽
 //   socks5_handle                                  SOCKS5 交握腳本（記錄 method/帳密/目標；force_rep 模擬失敗）
 //   http_handle                                    HTTP CONNECT 交握腳本（記錄完整請求；force_status/after_ok 模擬情境）
@@ -10,6 +10,7 @@
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,7 +41,10 @@ static int send_all(int fd, const void *buf, size_t n) {
     return 0;
 }
 
+// 等待連線最多 MOCK_TIMEOUT_SEC 秒；沒人連進來回 -1，避免測試在 pthread_join 永久卡住
 static int accept_one(int listen_fd) {
+    struct pollfd pfd = {listen_fd, POLLIN, 0};
+    if (poll(&pfd, 1, MOCK_TIMEOUT_SEC * 1000) <= 0) return -1;
     int fd = accept(listen_fd, NULL, NULL);
     if (fd < 0) return -1;
     struct timeval tv = {MOCK_TIMEOUT_SEC, 0};

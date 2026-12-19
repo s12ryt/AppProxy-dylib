@@ -6,6 +6,7 @@ jobs:
   core:
     name: Core tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]
@@ -17,6 +18,7 @@ jobs:
   ios:
     name: ObjC tests + build dylib
     runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Run ObjC tests
