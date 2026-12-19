@@ -61,7 +61,9 @@ Saving writes `AppProxy.json` next to the dylib:
   - "Load Tweaks to LiveContainer Itself" is off, or LC was not fully quit after turning it on.
   - TweakLoader skips the global folder while it contains a single item and no app has been launched yet — launching any app once also drops `TweakLoader.dylib` into the folder.
 - Log ends with `ui: LC host process, waiting for window` / `ui: no key window yet` but never `floating button added` → LC had no foreground window; relaunch LC, and if it still does not show up, open an issue with the log.
-- `guest=1` inside LC itself → unexpected; please open an issue with the log.
+- Only `guest=1` lines (an app launched with "Use LC bundle ID" reports LC's own bundle ID) and never `guest=0` / `ui: LC host process` → LC's own process did not load the dylib: check that "Load Tweaks to LiveContainer Itself" is on, then fully quit LC (swipe away) and reopen it.
+- The `env:` line (v0.2.1+) shows `HOME` / `CFFIXED_USER_HOME` / `LC_HOME_PATH`: all three are equal inside LC itself; in a guest app `CFFIXED_USER_HOME` points to the guest container.
+- `guest=1` inside LC itself (all `env:` values equal) → unexpected; please open an issue with the log.
 
 **Guest app not proxied?** Check the `config ...: loaded` / `missing, pass-through` and `hooks: ... enabled=` lines, then relaunch the app (settings are read at launch).
 

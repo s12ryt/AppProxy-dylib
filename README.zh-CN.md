@@ -61,7 +61,9 @@
   - 「向LiveContainer加载模块」没打开，或者打开后没有彻底关闭 LC。
   - 文件夹里只有一个文件且还没启动过任何 App 时，TweakLoader 会跳过全局文件夹——先启动任意一个 App 一次（同时会把 `TweakLoader.dylib` 放进文件夹）。
 - log 停在 `ui: LC host process, waiting for window` / `ui: no key window yet`，没有 `floating button added` → 当时没有前台窗口；重新打开 LC，若仍不行请带 log 提 issue。
-- LC 自身的 log 出现 `guest=1` → 不应发生，请带 log 提 issue。
+- log 里只有 `guest=1` 开头的行（开启了「使用 LC bundle ID」的 App 会显示 LC 自己的 bundle ID），始终没有 `guest=0` / `ui: LC host process` → LC 自身进程没有加载 dylib：确认「向LiveContainer加载模块」已打开，然后彻底关闭 LC（上滑杀掉）再打开。
+- `env:` 行（v0.2.1 起）显示 `HOME` / `CFFIXED_USER_HOME` / `LC_HOME_PATH`：在 LC 自身三者相同；在 guest App 中 `CFFIXED_USER_HOME` 指向 guest 容器。
+- LC 自身的 log 出现 `guest=1`（且 `env:` 三者相同）→ 不应发生，请带 log 提 issue。
 
 **guest App 没走代理？** 查看 `config ...: loaded` / `missing, pass-through` 与 `hooks: ... enabled=` 几行，修改设置后重新打开 App（设置在启动时读取）。
 
