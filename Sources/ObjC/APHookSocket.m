@@ -133,7 +133,7 @@ static int ap_getaddrinfo(const char *node, const char *service, const struct ad
     sa->sin_len = sizeof *sa, sa->sin_family = AF_INET, sa->sin_port = htons((uint16_t)port), sa->sin_addr.s_addr = ip;
     ai->ai_family = AF_INET;
     ai->ai_socktype = hints && hints->ai_socktype ? hints->ai_socktype : SOCK_STREAM;
-        ai->ai_protocol = hints && hints->ai_protocol ? hints->ai_protocol : IPPROTO_TCP;
+    ai->ai_protocol = hints && hints->ai_protocol ? hints->ai_protocol : IPPROTO_TCP;
     ai->ai_addrlen = sizeof *sa, ai->ai_addr = (struct sockaddr *)sa;
     *res = ai;
     return 0;
