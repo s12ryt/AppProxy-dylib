@@ -16,6 +16,6 @@ done
 xcrun clang -dynamiclib "${FLAGS[@]}" -fobjc-arc -fvisibility=hidden -Wall -Wextra -Werror \
     Sources/Core/*.c Sources/ObjC/*.m Sources/iOS/*.m Sources/AppProxy.m \
     "${objs[@]}" \
-    -framework Foundation -framework CFNetwork -framework UIKit -o build/AppProxy.dylib
+    -framework Foundation -framework CFNetwork -framework UIKit -framework CoreGraphics -o build/AppProxy.dylib
 codesign -s - build/AppProxy.dylib
 echo "built build/AppProxy.dylib"
