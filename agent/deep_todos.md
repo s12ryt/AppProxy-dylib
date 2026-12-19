@@ -16,5 +16,5 @@
 - [x] R4 APConfig（CI run 50413791913 全綠）
 - [x] R5 APHookURLSession + APHookSocket 端到端（CI run 50419521967 全綠；mock accept 逾時修復）
 - [x] R6 入口角色判定（CFFIXED_USER_HOME）+ getaddrinfo UDP 放行修正（CI run 50421741305 全綠）
-- [ ] R7 iOS UI 浮鈕 + 設定頁（`Sources/iOS/APUIEntry.m` 強定義 `APEntryInstallUI`）
+- [x] R7 iOS UI 浮鈕 + 設定頁（可測層 `APAppList` + `bypassText` run 50423423743；iOS 薄殼 run 50425369414 全綠）
 - [ ] R8 建置驗證 + README + 代碼審視
