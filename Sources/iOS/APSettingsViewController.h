@@ -4,6 +4,10 @@
 #import <UIKit/UIKit.h>
 @class APConfig;
 
+NS_ASSUME_NONNULL_BEGIN
+
 @interface APSettingsViewController : UITableViewController
 - (instancetype)initWithConfig:(nullable APConfig *)config;
 @end
+
+NS_ASSUME_NONNULL_END
