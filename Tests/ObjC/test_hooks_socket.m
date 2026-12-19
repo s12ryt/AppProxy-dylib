@@ -117,8 +117,7 @@ AP_TEST(relay_preserves_fd_flags_and_tcp_options) {
     socklen_t ol = sizeof nodelay;
     AP_ASSERT_EQ(getsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, &ol), 0);
     AP_ASSERT_EQ(getsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &keepalive, &ol), 0);
-    AP_ASSERT_EQ(nodelay, 1);
-    AP_ASSERT_EQ(keepalive, 1);
+    AP_ASSERT(nodelay && keepalive); // macOS 讀回 4 / 8，只需非 0
     AP_ASSERT(ap_echo_roundtrip(fd) == 0);
     close(fd);
     pthread_join(th, NULL);

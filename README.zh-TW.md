@@ -76,9 +76,10 @@
 
 - **略過清單只對 socket 層有效**。URLSession 的系統 proxy 設定沒有 per-host 排除，走 URLSession 的請求一律經過代理。
 - fishhook 只能重綁 image 內的符號引用、不支援 chained fixups，也攔不到 shared cache 內 CFNetwork 自己呼叫的 `connect`；行程內有 ElleKit 時改用 `MSHookFunction` 就沒有這些限制，兩層是為 fishhook 後備保留的。
-- 只處理 IPv4 目標；IPv6 與 AF_UNIX 連線原樣放行。
-- 攔截後以 `dup2` 接管 fd，原 socket 的選項（TCP_NODELAY 等）不會帶到新 fd；non-blocking connect 會回 0 而非 `EINPROGRESS`。
-- 不支援 UDP / QUIC；fake-IP 對 UDP 查詢（`SOCK_DGRAM`）放行。
+- 只處理 IPv4 目標；IPv6 與 AF_UNIX 連線原樣放行，app 若走 IPv6（AAAA）連線會繞過代理。
+- 「本機解析」模式下 socket 層只看得到 IP，**網域略過規則（精確 / 萬用字元）只在 fake-IP 模式生效**；CIDR 規則兩種模式都有效。
+- 攔截後以 `dup2` 接管 fd：fd 旗標（non-blocking、close-on-exec）與 TCP_NODELAY / SO_KEEPALIVE 會帶到隧道，但 non-blocking connect 會回 0 而非 `EINPROGRESS`。
+- 不支援 UDP / QUIC；fake-IP 對 UDP 與 RAW 查詢放行。
 - 開啟「使用 LC bundle ID」的 app，`mainBundle.bundleIdentifier` 會是 LC 的 ID，這些 app 共用同一組 per-app 設定。
 - 設定在 app 啟動時讀取，改設定後要重開 app。
 - 只在 GitHub Actions 的 macOS runner 上測試過協定與攔截邏輯，iOS 真機行為未驗證。

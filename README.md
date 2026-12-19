@@ -76,9 +76,10 @@ Saving writes `AppProxy.json` next to the dylib:
 
 - **The bypass list only applies to the socket layer.** The system proxy settings used by URLSession have no per-host exclusion, so every URLSession request goes through the proxy.
 - fishhook can only rebind symbol references inside loaded images, does not support chained fixups, and cannot catch `connect` calls that CFNetwork in the shared cache makes internally. When ElleKit is present the hook goes through `MSHookFunction` instead and none of this applies; the two layers are kept for the fishhook fallback.
-- Only IPv4 targets are handled; IPv6 and AF_UNIX connections are passed through untouched.
-- After interception the fd is taken over with `dup2`, so the original socket options (TCP_NODELAY etc.) do not carry over to the new fd; a non-blocking connect returns 0 instead of `EINPROGRESS`.
-- UDP / QUIC are not supported; fake-IP is skipped for UDP lookups (`SOCK_DGRAM`).
+- Only IPv4 targets are handled; IPv6 and AF_UNIX connections are passed through untouched, so an app that connects over IPv6 (AAAA) bypasses the proxy.
+- In "local" DNS mode the socket layer only ever sees IP addresses, so **domain bypass rules (exact / wildcard) only take effect in fake-IP mode**; CIDR rules work in both modes.
+- After interception the fd is taken over with `dup2`: fd flags (non-blocking, close-on-exec) and TCP_NODELAY / SO_KEEPALIVE carry over to the tunnel, but a non-blocking connect returns 0 instead of `EINPROGRESS`.
+- UDP / QUIC are not supported; fake-IP is skipped for UDP and raw lookups.
 - Apps with "Use LC bundle ID" enabled report LC's bundle ID as `mainBundle.bundleIdentifier`, so they all share the same per-app setting.
 - Settings are read at app launch; relaunch the app after changing them.
 - Protocol and interception logic have only been tested on GitHub Actions macOS runners; real-device iOS behaviour is unverified.
