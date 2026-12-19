@@ -8,19 +8,33 @@
 #import "APEntry.h"
 
 #import "APConfig.h"
+#import "APHookSocket.h"
+#import "APHookURLSession.h"
+
+#include <stdlib.h>
 
 BOOL APEntryIsGuestProcess(void) {
-    return NO;
+    return getenv("CFFIXED_USER_HOME") != NULL;
 }
 
 APConfig *APEntryLoadConfigAtPath(NSString *path) {
-    (void)path;
-    return nil;
+    return [NSFileManager.defaultManager fileExistsAtPath:path] ? [APConfig loadFromPath:path] : nil;
 }
 
 void APEntryInstallConfig(APConfig *config) {
-    (void)config;
+    NSString *bundleID = NSBundle.mainBundle.bundleIdentifier;
+    [APHookURLSession setCurrentConfig:config];
+    [APHookURLSession setCurrentBundleID:bundleID];
+    [APHookSocket setCurrentConfig:config];
+    [APHookSocket setCurrentBundleID:bundleID];
+    [APHookURLSession install];
+    [APHookSocket install];
 }
 
 void APEntryStart(void) {
+    if (APEntryIsGuestProcess()) {
+        APEntryInstallConfig(APEntryLoadConfigAtPath([APConfig configPathBesideImage]));
+    } else if (APEntryInstallUI) {
+        APEntryInstallUI();
+    }
 }

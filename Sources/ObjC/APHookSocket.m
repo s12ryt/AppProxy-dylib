@@ -2,7 +2,7 @@
 // 功能：
 //   current_config / current_bundle_id   os_unfair_lock 保護的設定讀取（bundle ID 未設時取 mainBundle）
 //   +install                             fishhook rebind connect / getaddrinfo（dispatch_once，冪等）
-//   ap_getaddrinfo                       remote DNS：網域 → fake-IP；IP 字串與非代理流量交原函式
+//   ap_getaddrinfo                       remote DNS：網域 → fake-IP；IP 字串、UDP、非代理流量交原函式
 //   ap_relay_connect                     連代理並交握；成功後以 dup2 讓呼叫者的 fd 接上隧道，失敗回 errno
 //   ap_connect                           connect 攔截入口：AF_INET 以外、不需代理或連到代理本身者原樣放行
 #import "APHookSocket.h"
@@ -112,7 +112,9 @@ static int ap_getaddrinfo(const char *node, const char *service, const struct ad
     struct in_addr literal;
     if (tInHook || !cfg.enabled || ![cfg remoteDNS] || !node || !res || !sFakeIP) goto original;
     if (strchr(node, ':') || inet_pton(AF_INET, node, &literal) == 1) goto original;
-    if (hints && ((hints->ai_flags & AI_NUMERICHOST) || hints->ai_family == AF_INET6)) goto original;
+    if (hints && ((hints->ai_flags & AI_NUMERICHOST) || hints->ai_family == AF_INET6 || hints->ai_socktype == SOCK_DGRAM)) {
+        goto original; // fake-IP 隧道只承載 TCP，UDP 查詢不能拿到假位址
+    }
 
     char *end;
     long port = service ? strtol(service, &end, 10) : 0;
@@ -131,8 +133,7 @@ static int ap_getaddrinfo(const char *node, const char *service, const struct ad
     sa->sin_len = sizeof *sa, sa->sin_family = AF_INET, sa->sin_port = htons((uint16_t)port), sa->sin_addr.s_addr = ip;
     ai->ai_family = AF_INET;
     ai->ai_socktype = hints && hints->ai_socktype ? hints->ai_socktype : SOCK_STREAM;
-    ai->ai_protocol = hints && hints->ai_protocol ? hints->ai_protocol
-                                                  : (ai->ai_socktype == SOCK_DGRAM ? IPPROTO_UDP : IPPROTO_TCP);
+        ai->ai_protocol = hints && hints->ai_protocol ? hints->ai_protocol : IPPROTO_TCP;
     ai->ai_addrlen = sizeof *sa, ai->ai_addr = (struct sockaddr *)sa;
     *res = ai;
     return 0;
