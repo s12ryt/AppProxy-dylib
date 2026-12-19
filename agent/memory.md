@@ -11,3 +11,6 @@
 | 2026-12-19 | `Tests/run_core.sh` 改 `-std=gnu11`（getaddrinfo 需 POSIX.1-2008）；修正 APHTTPConnect snprintf 下溢、缺 stdbool.h | 已推送驗證 |
 | 2026-12-19 | R3 RED→GREEN：`Sources/Core/APFakeIP.{h,c}`（FNV-1a 雜湊、線性探測、198.18.0.1 起、mutex）、`APRule.{h,c}`（精確/*.後置萬用/IPv4 CIDR）、`Tests/Core/test_fakeip.c`、`test_rule.c` | CI run 50412697239 全綠（核心 40 案例） |
 | 2026-12-19 | R4 RED→GREEN：`Sources/ObjC/APConfig.{h,m}`、`Tests/ObjC/test_config.m`；`Tests/ap_test.h` 新增 `AP_ASSERT_NS_EQ` | CI run 50413791913 全綠（ObjC 10 案例） |
+| 2026-12-19 | R5 RED：`Sources/ObjC/APHookURLSession.{h,m}`、`APHookSocket.{h,m}` stub、`Tests/ObjC/test_hooks_urlsession.m`、`test_hooks_socket.m` | RED run 50419267922 斷言層失敗（socket 4、urlsession 1） |
+| 2026-12-19 | 修 CI 卡死：`mock_server.c` accept 改 `poll` 逾時；`ci.yml` 加 job timeout；`run_objc.sh` 加 CFNetwork 與 `-no_fixup_chains`；`build.sh` 加 CFNetwork | run 50415764202 卡 24 分鐘已取消（用戶指出） |
+| 2026-12-19 | R5 GREEN：swizzle 注入 `connectionProxyDictionary`；fishhook `connect`/`getaddrinfo` → SOCKS5/HTTP CONNECT + fake-IP，`dup2` 接管 fd | CI run 50419521967 全綠（ObjC 28：config 10 + socket 10 + urlsession 8；core 40） |

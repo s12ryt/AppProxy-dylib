@@ -1,0 +1,89 @@
+// test_entry.m — APEntry 入口流程測試（R6）
+// 案例：guest 判定依 CFFIXED_USER_HOME / 缺檔回 nil / 解析 JSON 欄位 / nil 設定時 URLSession 不注入且 socket 直連 /
+//      套用設定後 URLSession 含代理字典且 connect 經 mock SOCKS5 轉送
+#import <CFNetwork/CFNetwork.h>
+#import <Foundation/Foundation.h>
+
+#import "APEntry.h"
+#include "ap_hook_util.h"
+#include "ap_test.h"
+#include "mock_server.h"
+
+#define KEY(cf) (__bridge NSString *)(cf)
+
+static NSString *write_json(NSDictionary *dict) {
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"ap_entry_test.json"];
+    [[NSJSONSerialization dataWithJSONObject:dict options:0 error:nil] writeToFile:path atomically:YES];
+    return path;
+}
+
+AP_TEST(guest_detection_follows_env) {
+    unsetenv("CFFIXED_USER_HOME");
+    AP_ASSERT(!APEntryIsGuestProcess());
+    setenv("CFFIXED_USER_HOME", "/tmp/guest", 1);
+    AP_ASSERT(APEntryIsGuestProcess());
+    unsetenv("CFFIXED_USER_HOME");
+}
+
+AP_TEST(load_config_missing_file_is_nil) {
+    AP_ASSERT([APEntryLoadConfigAtPath:@"/nonexistent/AppProxy.json"] == nil);
+}
+
+AP_TEST(load_config_parses_json) {
+    NSString *path = write_json(@{
+        @"enabled" : @YES,
+        @"proxyURL" : @"socks5://127.0.0.1:1080",
+        @"dnsMode" : @"fakeip",
+        @"bypass" : @[@"*.local"],
+    });
+    APConfig *c = APEntryLoadConfigAtPath(path);
+    AP_ASSERT(c != nil);
+    AP_ASSERT(c.enabled);
+    AP_ASSERT_NS_EQ(c.proxyURL, "socks5://127.0.0.1:1080");
+    AP_ASSERT_NS_EQ(c.dnsMode, "fakeip");
+    AP_ASSERT_EQ(c.bypass.count, 1);
+    [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+}
+
+AP_TEST(install_nil_config_passthrough) {
+    uint16_t port;
+    int lfd = mock_server_listen(&port);
+    APEntryInstallConfig(nil);
+    ap_connect_listener_directly(port, 1); // 無設定：直連監聽埠成功，未經代理
+    close(lfd);
+    NSDictionary *d = [NSURLSessionConfiguration defaultSessionConfiguration].connectionProxyDictionary;
+    AP_ASSERT(d[KEY(kCFStreamPropertySOCKSProxyHost)] == nil);
+}
+
+AP_TEST(install_config_wires_urlsession_and_socket) {
+    uint16_t port;
+    int lfd = mock_server_listen(&port);
+    mock_record rec = {0};
+    pthread_t th = mock_socks5_serve(lfd, &rec);
+    NSString *path = write_json(@{@"enabled" : @YES, @"proxyURL" : ap_socks_url(port, nil), @"dnsMode" : @"local"});
+    APEntryInstallConfig(APEntryLoadConfigAtPath(path));
+    NSDictionary *d = [NSURLSessionConfiguration defaultSessionConfiguration].connectionProxyDictionary;
+    AP_ASSERT_NS_EQ(d[KEY(kCFStreamPropertySOCKSProxyHost)], "127.0.0.1");
+    AP_ASSERT_EQ([d[KEY(kCFStreamPropertySOCKSProxyPort)] intValue], port);
+    int fd = ap_connect_target();
+    AP_ASSERT(fd >= 0);
+    if (fd >= 0) {
+        AP_ASSERT(ap_echo_roundtrip(fd) == 0);
+        close(fd);
+    }
+    pthread_join(th, NULL);
+    close(lfd);
+    AP_ASSERT(rec.ok);
+    AP_ASSERT_STR_EQ(rec.target_host, "127.0.0.1");
+    AP_ASSERT_EQ(rec.target_port, kAPTargetPort);
+    [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+}
+
+int main(void) {
+    AP_RUN(guest_detection_follows_env);
+    AP_RUN(load_config_missing_file_is_nil);
+    AP_RUN(load_config_parses_json);
+    AP_RUN(install_nil_config_passthrough);
+    AP_RUN(install_config_wires_urlsession_and_socket);
+    AP_SUMMARY();
+}
