@@ -8,7 +8,7 @@ A single dylib you drop into LiveContainer's (LC) global `Tweaks` folder. Each a
 
 - **Two-layer interception**: swizzles `NSURLSessionConfiguration` to inject system proxy settings (URLSession / CFNetwork traffic goes through the proxy) and uses fishhook to hook `connect` / `getaddrinfo` (libraries that open raw sockets go through the proxy too).
 - **Per-app mode**: every LC app can be set to *Follow default / Proxy / Direct*.
-- **Proxy protocols**: `socks5://`, `socks5h://`, `http://` (HTTP CONNECT); credentials can be embedded in the URL: `socks5://user:pass@127.0.0.1:1080`. SOCKS5 uses RFC 1929 username/password auth, HTTP uses Basic.
+- **Proxy protocols**: `socks5://`, `socks5h://`, `socks://` (alias of socks5), `http://` (HTTP CONNECT); credentials can be embedded in the URL: `socks5://user:pass@127.0.0.1:1080`, or as base64(user:pass) in the share-link style used by proxy providers: `socks://base64(user:pass)@host:port`. SOCKS5 uses RFC 1929 username/password auth, HTTP uses Basic.
 - **Switchable DNS**:
   - `local`: resolve on device; the proxy only ever receives IPs.
   - `fakeip`: hands out fake IPs from 198.18.0.0/15 and looks the domain back up at connect time, so the proxy side does the resolving (avoids DNS pollution / leaks).
@@ -66,6 +66,11 @@ Saving writes `AppProxy.json` next to the dylib:
 - `guest=1` inside LC itself (all `env:` values equal) → unexpected; please open an issue with the log.
 
 **Guest app not proxied?** Check the `config ...: loaded` / `missing, pass-through` and `hooks: ... enabled=` lines, then relaunch the app (settings are read at launch).
+
+- `config: invalid proxy URL` → wrong scheme or format; it must be `socks5://`, `socks5h://`, `socks://` or `http://[user:pass@]host[:port]`.
+- Use the app, then read the log: `urlsession: proxy injected` means URLSession-based traffic was handed the proxy; `socket: host:port → proxy ok` means a raw-socket connection was relayed through the proxy (`failed rc=… errno=…` means the proxy refused or was unreachable).
+- `hooks: ... chained=1` → the app's binary uses chained fixups, which fishhook cannot rebind; raw sockets in that app bypass the proxy while URLSession-based traffic still goes through it. `ellekit=1` means ElleKit is present in the process (a possible future hooking path).
+- Quick test without any tool: enter a wrong password in the proxy URL. If the app still has network access, its traffic is not going through the proxy; if it loses connectivity, it is.
 
 ## Known limitations
 

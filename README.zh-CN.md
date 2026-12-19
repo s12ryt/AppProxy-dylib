@@ -67,6 +67,11 @@
 
 **guest App 没走代理？** 查看 `config ...: loaded` / `missing, pass-through` 与 `hooks: ... enabled=` 几行，修改设置后重新打开 App（设置在启动时读取）。
 
+- `config: invalid proxy URL` → scheme 或格式错误，必须是 `socks5://`、`socks5h://`、`socks://` 或 `http://[user:pass@]host[:port]`。
+- 操作一下 App 再看日志：`urlsession: proxy injected` 表示 URLSession 流量已挂上代理；`socket: host:port → proxy ok` 表示一条原生 socket 连接已经通过代理转发（`failed rc=… errno=…` 表示代理拒绝或连不上）。
+- `hooks: ... chained=1` → 该 App 二进制使用 chained fixups，fishhook 无法重绑；该 App 的原生 socket 会绕过代理，URLSession 流量仍会走代理。`ellekit=1` 表示进程内有 ElleKit（未来可用的 hook 路径）。
+- 零工具快速测试：把代理 URL 的密码故意填错。App 仍有网络 = 流量根本没经过代理；App 断网 = 有经过代理。
+
 ## 已知限制
 
 - **绕过列表只对 socket 层有效**。URLSession 的系统代理设置没有 per-host 排除，走 URLSession 的请求一律经过代理。
