@@ -16,7 +16,7 @@
 
 ## 安裝
 
-1. 到 [Actions](../../actions) 選最新一筆成功的 CI run，下載 artifact `AppProxy-dylib` 並解壓，得到 `AppProxy.dylib`。
+1. 到 [Releases](../../releases/latest) 下載 `AppProxy.zip` 並解壓，得到 `AppProxy.dylib`（iOS Safari 無法直接儲存 `.dylib`，請下載 zip）。測試版可到 [Actions](../../actions) 下載最新成功 run 的 artifact `AppProxy-dylib`。
    或在本機：`gh run download -n AppProxy-dylib -R s12ryt/AppProxy-dylib`
 2. 把 `AppProxy.dylib` 放進 LC 的 `Documents/Tweaks/`（共用容器安裝的 LC為 `LiveContainer/Tweaks/`），**放在頂層**，TweakLoader 不會遞迴子資料夾。
 3. LC 設定 → 最底部「版本資訊」連點 5 下開啟開發者模式 → 打開「將 Tweaks 載入 LC 自身」（`LCLoadTweaksToSelf`）。這會讓 LC 主行程也載入 `Tweaks/`，浮動按鈕才會出現。
