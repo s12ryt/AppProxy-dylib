@@ -1,7 +1,8 @@
 // APHookSocket.m — BSD socket 層攔截實作
 // 功能：
 //   current_config / current_bundle_id   os_unfair_lock 保護的設定讀取（bundle ID 未設時取 mainBundle）
-//   +install                             fishhook rebind connect / getaddrinfo（dispatch_once，冪等）
+//   ap_hook_via_ellekit                  有 MSHookFunction（LC 內建 ElleKit）時直接改 connect / getaddrinfo 函式本體，不受 chained fixups 影響
+//   +install                             先走 ElleKit，不可用才 fishhook rebind（dispatch_once，冪等）；log 記錄採用路徑
 //   ap_getaddrinfo                       remote DNS：網域 → fake-IP；IP 字串、UDP、非代理流量交原函式
 //   ap_relay_connect                     連代理並交握；成功後以 dup2 讓呼叫者的 fd 接上隧道，失敗回 errno；前 20 次記 log
 //   ap_connect                           connect 攔截入口：AF_INET 以外、非 TCP、不需代理或連到代理本身者原樣放行
@@ -169,10 +170,24 @@ original:
     os_unfair_lock_unlock(&sLock);
 }
 
+static int ap_hook_via_ellekit(void) {
+    void *(*ms)(void *, void *, void **) = (void *(*)(void *, void *, void **))dlsym(RTLD_DEFAULT, "MSHookFunction");
+    void *c = ms ? dlsym(RTLD_DEFAULT, "connect") : NULL, *g = ms ? dlsym(RTLD_DEFAULT, "getaddrinfo") : NULL;
+    if (!c || !g) return 0; // 兩者都備齊才掛：避免半套掛上後 fallback 造成雙重掛鉤
+    ms(c, (void *)ap_connect, (void **)&orig_connect);
+    ms(g, (void *)ap_getaddrinfo, (void **)&orig_getaddrinfo);
+    return 1;
+}
+
 + (void)install {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         sFakeIP = ap_fakeip_create(AP_FAKEIP_CAPACITY);
+        if (ap_hook_via_ellekit()) {
+            APLog(@"hooks: socket via ellekit");
+            return;
+        }
+        APLog(@"hooks: socket via fishhook");
         struct rebinding rb[2] = {
             {"connect", (void *)ap_connect, (void **)&orig_connect},
             {"getaddrinfo", (void *)ap_getaddrinfo, (void **)&orig_getaddrinfo},
