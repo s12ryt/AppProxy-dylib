@@ -152,11 +152,16 @@ static BOOL ap_bool(id v, BOOL fallback) { return [v isKindOfClass:[NSNumber cla
 #pragma mark - 略過清單文字
 
 - (NSString *)bypassText {
-    return @"";
+    return [self.bypass componentsJoinedByString:@"\n"];
 }
 
 - (void)setBypassText:(NSString *)text {
-    (void)text;
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
+        NSString *t = [line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (t.length) [lines addObject:t];
+    }
+    self.bypass = lines;
 }
 
 @end
