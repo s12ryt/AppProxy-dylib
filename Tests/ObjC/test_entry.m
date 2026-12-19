@@ -1,6 +1,6 @@
 // test_entry.m — APEntry 入口流程測試（R6）
 // 案例：guest 判定依 CFFIXED_USER_HOME / 缺檔回 nil / 解析 JSON 欄位 / nil 設定時 URLSession 不注入且 socket 直連 /
-//      套用設定後 URLSession 含代理字典且 connect 經 mock SOCKS5 轉送
+//      套用設定後 URLSession 含代理字典且 connect 經 mock SOCKS5 轉送 / 非 guest 行程啟動時不載入 dylib 旁的設定
 #import <CFNetwork/CFNetwork.h>
 #import <Foundation/Foundation.h>
 
@@ -79,11 +79,24 @@ AP_TEST(install_config_wires_urlsession_and_socket) {
     [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
 }
 
+AP_TEST(start_without_guest_env_installs_nothing) {
+    APEntryInstallConfig(nil);
+    NSString *path = [APConfig configPathBesideImage];
+    [[NSJSONSerialization dataWithJSONObject:@{@"enabled" : @YES, @"proxyURL" : @"socks5://127.0.0.1:1"} options:0 error:nil]
+        writeToFile:path atomically:YES];
+    unsetenv("CFFIXED_USER_HOME");
+    APEntryStart();
+    NSDictionary *d = [NSURLSessionConfiguration defaultSessionConfiguration].connectionProxyDictionary;
+    AP_ASSERT(d[KEY(kCFStreamPropertySOCKSProxyHost)] == nil);
+    [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+}
+
 int main(void) {
     AP_RUN(guest_detection_follows_env);
     AP_RUN(load_config_missing_file_is_nil);
     AP_RUN(load_config_parses_json);
     AP_RUN(install_nil_config_passthrough);
     AP_RUN(install_config_wires_urlsession_and_socket);
+    AP_RUN(start_without_guest_env_installs_nothing);
     AP_SUMMARY();
 }
