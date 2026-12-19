@@ -19,10 +19,11 @@
 ## 安装
 
 1. 到 [Releases](../../releases/latest) 下载 `AppProxy.zip` 并解压，得到 `AppProxy.dylib`（iOS Safari 无法直接保存 `.dylib`，请下载 zip）。测试版可到 [Actions](../../actions) 下载最新成功 run 的 artifact `AppProxy-dylib`，或在本地运行 `gh run download -n AppProxy-dylib -R s12ryt/AppProxy-dylib`。
-2. 把 `AppProxy.dylib` 放进 LC 的 `Documents/Tweaks/`（共享容器安装的 LC 为 `LiveContainer/Tweaks/`），**放在顶层**，TweakLoader 不会递归子文件夹。
-3. LC 设置 → 最底部「版本」连点 5 下开启开发者模式 → 打开「将 Tweaks 加载到 LC 自身」（`LCLoadTweaksToSelf`）。这会让 LC 主进程也加载 `Tweaks/`，浮动按钮才会出现。
-4. 重启 LC，右下角会出现一个蓝色圆按钮（可拖动）。打开设置页，填入代理 URL、打开「启用」，点「保存」。
-5. 重新打开要代理的 App 即生效（插件在 App 启动时加载）。
+2. 把 `AppProxy.dylib` 放进 LC 的**全局模块文件夹顶层**：`Documents/Tweaks/`（免 JIT / 共享容器安装为 App Group 容器内的 `LiveContainer/Tweaks/`）。TweakLoader 不会递归子文件夹。
+3. **用你的证书签名**：打开 LC「模块」分页，点右上角的签名按钮；或者直接启动任意一个 App 一次——LC 在每次启动 guest 前都会用你的证书重签全局模块文件夹。dylib 自带 ad-hoc 签名，iOS 的 library validation 会让 LC 自身进程加载 ad-hoc 签名的 dylib 失败，而且这种情况下 LC 不会弹出任何错误。
+4. LC 设置 → 「关于」区 → 最底部的版本号连点 5 下 → 出现开发者模式 → 打开「向LiveContainer加载模块」（`LCLoadTweaksToSelf`）。这会让 LC 自身进程也加载全局模块文件夹，浮动按钮才会出现。
+5. **彻底关闭 LC**（多任务界面划掉）再重新打开。右下角会出现一个蓝色圆按钮（可拖动）。打开设置页，填入代理 URL、打开「启用」，点「保存」。
+6. 重新打开要代理的 App 即生效（插件在 App 启动时加载）。
 
 ## 设置页
 
@@ -50,6 +51,19 @@
 ```
 
 `dnsMode`：`local` | `fakeip` | `auto`；`defaultMode` 与 `apps` 的值：`proxy` | `direct`（`apps` 另接受 `default`）。
+
+## 疑难排解
+
+**没看到浮动按钮？** 到模块文件夹里 dylib 旁边找 `AppProxy.log`——每次加载都会写一行。
+
+- 完全没有 log 文件 → dylib 根本没被加载进 LC。常见原因：
+  - 没用你的证书签名：到「模块」分页点「签名」，或者先启动任意一个 App。
+  - 「向LiveContainer加载模块」没打开，或者打开后没有彻底关闭 LC。
+  - 文件夹里只有一个文件且还没启动过任何 App 时，TweakLoader 会跳过全局文件夹——先启动任意一个 App 一次（同时会把 `TweakLoader.dylib` 放进文件夹）。
+- log 停在 `ui: LC host process, waiting for window` / `ui: no key window yet`，没有 `floating button added` → 当时没有前台窗口；重新打开 LC，若仍不行请带 log 提 issue。
+- LC 自身的 log 出现 `guest=1` → 不应发生，请带 log 提 issue。
+
+**guest App 没走代理？** 查看 `config ...: loaded` / `missing, pass-through` 与 `hooks: ... enabled=` 几行，修改设置后重新打开 App（设置在启动时读取）。
 
 ## 已知限制
 

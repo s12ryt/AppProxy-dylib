@@ -19,10 +19,11 @@ A single dylib you drop into LiveContainer's (LC) global `Tweaks` folder. Each a
 ## Install
 
 1. Download `AppProxy.zip` from [Releases](../../releases/latest) and unzip it to get `AppProxy.dylib` (iOS Safari cannot save a `.dylib` directly, so use the zip). For test builds, grab the `AppProxy-dylib` artifact of the latest successful run under [Actions](../../actions), or locally: `gh run download -n AppProxy-dylib -R s12ryt/AppProxy-dylib`.
-2. Copy `AppProxy.dylib` into LC's `Documents/Tweaks/` (`LiveContainer/Tweaks/` for shared-container installs), **at the top level** — TweakLoader does not recurse into subfolders.
-3. LC Settings → tap "Version" at the very bottom 5 times to unlock Developer Mode → turn on "Load tweaks into LC itself" (`LCLoadTweaksToSelf`). This makes the LC main process load `Tweaks/` as well, which is what makes the floating button appear.
-4. Restart LC; a blue round button appears at the bottom-right (draggable). Open it, fill in the proxy URL, turn on "Enabled", tap "Save".
-5. Relaunch the app you want to proxy — the tweak is loaded at app launch.
+2. Copy `AppProxy.dylib` into LC's global tweaks folder **at the top level**: `Documents/Tweaks/` (`LiveContainer/Tweaks/` inside the app group container for JIT-less / shared-container installs). TweakLoader does not recurse into subfolders.
+3. **Sign it with your certificate**: open the LC "Tweaks" tab and tap the sign button (top right), or simply launch any app once — LC re-signs the global tweaks folder with your certificate before every guest launch. The dylib ships ad-hoc signed; iOS library validation rejects an ad-hoc signed dylib when LC loads it into its own process, and LC shows no error in that case.
+4. LC Settings → "About Me" section → tap the version text at the very bottom 5 times → Developer Mode appears → turn on "Load Tweaks to LiveContainer Itself" (`LCLoadTweaksToSelf`). This makes LC's own process load the global tweaks folder as well, which is what makes the floating button appear.
+5. **Fully quit LC** (swipe it away in the app switcher) and relaunch it. A blue round button appears at the bottom-right (draggable). Open it, fill in the proxy URL, turn on "Enabled", tap "Save".
+6. Relaunch the app you want to proxy — the tweak is loaded at app launch.
 
 ## Settings screen
 
@@ -50,6 +51,19 @@ Saving writes `AppProxy.json` next to the dylib:
 ```
 
 `dnsMode`: `local` | `fakeip` | `auto`; `defaultMode` and `apps` values: `proxy` | `direct` (`apps` also accepts `default`).
+
+## Troubleshooting
+
+**No floating button?** Look for `AppProxy.log` next to the dylib in the tweaks folder — every load writes a line there.
+
+- No log file at all → the dylib was never loaded into LC. Usual causes:
+  - Not signed with your certificate: tap Sign in the "Tweaks" tab, or launch any app once.
+  - "Load Tweaks to LiveContainer Itself" is off, or LC was not fully quit after turning it on.
+  - TweakLoader skips the global folder while it contains a single item and no app has been launched yet — launching any app once also drops `TweakLoader.dylib` into the folder.
+- Log ends with `ui: LC host process, waiting for window` / `ui: no key window yet` but never `floating button added` → LC had no foreground window; relaunch LC, and if it still does not show up, open an issue with the log.
+- `guest=1` inside LC itself → unexpected; please open an issue with the log.
+
+**Guest app not proxied?** Check the `config ...: loaded` / `missing, pass-through` and `hooks: ... enabled=` lines, then relaunch the app (settings are read at launch).
 
 ## Known limitations
 

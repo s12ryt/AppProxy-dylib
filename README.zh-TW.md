@@ -19,10 +19,11 @@
 ## 安裝
 
 1. 到 [Releases](../../releases/latest) 下載 `AppProxy.zip` 並解壓，得到 `AppProxy.dylib`（iOS Safari 無法直接儲存 `.dylib`，請下載 zip）。測試版可到 [Actions](../../actions) 下載最新成功 run 的 artifact `AppProxy-dylib`，或在本機執行 `gh run download -n AppProxy-dylib -R s12ryt/AppProxy-dylib`。
-2. 把 `AppProxy.dylib` 放進 LC 的 `Documents/Tweaks/`（共用容器安裝的 LC 為 `LiveContainer/Tweaks/`），**放在頂層**，TweakLoader 不會遞迴子資料夾。
-3. LC 設定 → 最底部「版本資訊」連點 5 下開啟開發者模式 → 打開「將 Tweaks 載入 LC 自身」（`LCLoadTweaksToSelf`）。這會讓 LC 主行程也載入 `Tweaks/`，浮動按鈕才會出現。
-4. 重啟 LC，右下會有一個藍色圓鈕（可拖曳）。點開設定頁，填入代理 URL、開啟「啟用」，按「儲存」。
-5. 重新開啟要代理的 app 即生效（tweak 在 app 啟動時載入）。
+2. 把 `AppProxy.dylib` 放進 LC 的**全域補丁資料夾頂層**：`Documents/Tweaks/`（免 JIT / 共用容器安裝為 App Group 容器內的 `LiveContainer/Tweaks/`）。TweakLoader 不會遞迴子資料夾。
+3. **用你的憑證簽名**：打開 LC「補丁」分頁，點右上角的簽名按鈕；或者直接啟動任一個 app 一次——LC 在每次啟動 guest 前都會用你的憑證重簽全域補丁資料夾。dylib 內建 ad-hoc 簽名，iOS 的 library validation 會讓 LC 自身行程載入 ad-hoc 簽名的 dylib 失敗，而且這種情況下 LC 不會跳出任何錯誤。
+4. LC 設定 → 「關於」區 → 最底部的版本資訊連點 5 下 → 出現開發者模式 → 打開「向LiveContainer加載模組」（`LCLoadTweaksToSelf`）。這會讓 LC 自身行程也載入全域補丁資料夾，浮動按鈕才會出現。
+5. **徹底關閉 LC**（多工介面滑掉）再重新開啟。右下會有一個藍色圓鈕（可拖曳）。點開設定頁，填入代理 URL、開啟「啟用」，按「儲存」。
+6. 重新開啟要代理的 app 即生效（tweak 在 app 啟動時載入）。
 
 ## 設定頁
 
@@ -50,6 +51,19 @@
 ```
 
 `dnsMode`：`local` | `fakeip` | `auto`；`defaultMode` 與 `apps` 的值：`proxy` | `direct`（`apps` 另接受 `default`）。
+
+## 疑難排解
+
+**沒看到浮動按鈕？** 到補丁資料夾裡 dylib 旁邊找 `AppProxy.log`——每次載入都會寫一行。
+
+- 完全沒有 log 檔 → dylib 根本沒被載入 LC。常見原因：
+  - 沒用你的憑證簽名：到「補丁」分頁點「簽名」，或者先啟動任一個 app。
+  - 「向LiveContainer加載模組」沒打開，或者打開後沒有徹底關閉 LC。
+  - 資料夾裡只有一個檔案且還沒啟動過任何 app 時，TweakLoader 會跳過全域資料夾——先啟動任一個 app 一次（同時會把 `TweakLoader.dylib` 放進資料夾）。
+- log 停在 `ui: LC host process, waiting for window` / `ui: no key window yet`，沒有 `floating button added` → 當時沒有前景視窗；重新開啟 LC，若仍不行請帶 log 提 issue。
+- LC 自身的 log 出現 `guest=1` → 不應發生，請帶 log 提 issue。
+
+**guest app 沒走代理？** 查看 `config ...: loaded` / `missing, pass-through` 與 `hooks: ... enabled=` 幾行，修改設定後重新開啟 app（設定在啟動時讀取）。
 
 ## 已知限制
 
