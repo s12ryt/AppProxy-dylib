@@ -27,7 +27,7 @@ AP_TEST(appends_lines_in_order) {
 AP_TEST(oversize_log_is_restarted) {
     APLogSetPath(logPath());
     for (int i = 0; i < 2000; i++) APLog(@"0123456789012345678901234567890123456789");
-    unsigned long long size = [[[NSFileManager.defaultManager attributesOfItemAtPath:logPath() error:nil] fileSize] unsignedLongLongValue];
+    unsigned long long size = [[NSFileManager.defaultManager attributesOfItemAtPath:logPath() error:nil] fileSize];
     AP_ASSERT(size > 0 && size < 65536);
     AP_ASSERT([contents() hasSuffix:@"0123456789012345678901234567890123456789\n"]);
 }
