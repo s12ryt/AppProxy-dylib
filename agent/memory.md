@@ -14,3 +14,5 @@
 | 2026-12-19 | R5 RED：`Sources/ObjC/APHookURLSession.{h,m}`、`APHookSocket.{h,m}` stub、`Tests/ObjC/test_hooks_urlsession.m`、`test_hooks_socket.m` | RED run 50419267922 斷言層失敗（socket 4、urlsession 1） |
 | 2026-12-19 | 修 CI 卡死：`mock_server.c` accept 改 `poll` 逾時；`ci.yml` 加 job timeout；`run_objc.sh` 加 CFNetwork 與 `-no_fixup_chains`；`build.sh` 加 CFNetwork | run 50415764202 卡 24 分鐘已取消（用戶指出） |
 | 2026-12-19 | R5 GREEN：swizzle 注入 `connectionProxyDictionary`；fishhook `connect`/`getaddrinfo` → SOCKS5/HTTP CONNECT + fake-IP，`dup2` 接管 fd | CI run 50419521967 全綠（ObjC 28：config 10 + socket 10 + urlsession 8；core 40） |
+| 2026-12-19 | R6 RED：`Sources/ObjC/APEntry.{h,m}` stub、`Sources/AppProxy.m` 改呼 `APEntryStart()`、`Tests/ObjC/ap_hook_util.h`（共用 helper）、`test_entry.m`（5 案例）、socket 新增 UDP 放行案例 | RED run 50421010273 斷言層失敗（entry 3 + udp 1）；中途修：C 函式誤用 `[ ]`、helper `unused` 屬性 |
+| 2026-12-19 | R6 GREEN：`APEntry.m` 角色判定（`CFFIXED_USER_HOME`）、載設定、掛 hooks；`ap_getaddrinfo` 對 `SOCK_DGRAM` 放行；`APEntryInstallUI` 改弱定義（`weak_import` 在執行檔連結失敗 run 50421405395） | CI run 50421741305 全綠（ObjC 34：config 10 + entry 5 + socket 11 + urlsession 8；core 40） |
