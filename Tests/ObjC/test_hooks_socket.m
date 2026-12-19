@@ -2,11 +2,14 @@
 // 案例：SOCKS5 轉送 / HTTP CONNECT 轉送 / SOCKS5 帳密 / bypass 直連 / 未啟用直連 / AF_UNIX 放行 /
 //      代理端點不重複轉送 / fake-IP 模式 getaddrinfo 回 fake 並以網域交握 / local 模式不改寫解析 /
 //      fake-IP 模式 UDP 查詢不改寫 / 代理無法連線時回 -1 並保留 errno / UDP socket 的 connect 原樣放行 /
-//      轉送成功與失敗都寫診斷 log / ElleKit 可用時經 MSHookFunction 掛 connect 與 getaddrinfo（須為第一個案例）
+//      轉送成功與失敗都寫診斷 log / ElleKit 可用時經 MSHookFunction 掛 connect 與 getaddrinfo（須為第一個案例） /
+//      代理以網域名稱指定時連到代理本身不重複轉送 / fake-IP 模式不偽造代理主機 / 無效 fd 回 EBADF /
+//      非 TCP 的 getaddrinfo 不回假 IP / 轉送保留 fd 旗標與 TCP 選項
 #import <Foundation/Foundation.h>
 
 #import <dlfcn.h>
 #import <errno.h>
+#import <fcntl.h>
 #import <netdb.h>
 #import <netinet/in.h>
 #import <sys/socket.h>
@@ -46,6 +49,77 @@ AP_TEST(ellekit_path_hooks_via_MSHookFunction) {
         AP_ASSERT(ap_echo_roundtrip(fd) == 0);
         close(fd);
     }
+    pthread_join(th, NULL);
+    close(lfd);
+    AP_ASSERT(rec.ok);
+}
+
+AP_TEST(proxy_host_by_name_is_not_reproxied) {
+    uint16_t port;
+    int lfd = mock_server_listen(&port);
+    use(ap_cfg([NSString stringWithFormat:@"socks5://localhost:%d", port], APDNSLocal)); // 代理以網域名稱指定
+    ap_connect_listener_directly(port, 1); // CFNetwork 連到代理本身的真實 IP 時不得再被轉送
+    close(lfd);
+}
+
+AP_TEST(fakeip_mode_does_not_fake_the_proxy_host) {
+    uint16_t port;
+    int lfd = mock_server_listen(&port);
+    mock_record rec = {0};
+    pthread_t th = mock_socks5_serve(lfd, &rec);
+    use(ap_cfg([NSString stringWithFormat:@"socks5://localhost:%d", port], APDNSFakeIP));
+    struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM}, *res = NULL;
+    AP_ASSERT_EQ(getaddrinfo("localhost", "80", &hints, &res), 0); // 解析代理主機必須拿到真實位址
+    AP_ASSERT(res && !ap_fakeip_is_fake(((struct sockaddr_in *)res->ai_addr)->sin_addr.s_addr));
+    if (res) freeaddrinfo(res);
+    int fd = ap_connect_target(); // 其他目標仍走 fake-IP → 代理
+    AP_ASSERT(fd >= 0);
+    if (fd >= 0) {
+        AP_ASSERT(ap_echo_roundtrip(fd) == 0);
+        close(fd);
+    }
+    pthread_join(th, NULL);
+    close(lfd);
+    AP_ASSERT(rec.ok);
+}
+
+AP_TEST(invalid_fd_returns_ebadf) {
+    use(ap_cfg(@"socks5://127.0.0.1:1", APDNSLocal)); // 無人聆聽：若仍嘗試轉送會回 ECONNREFUSED
+    struct sockaddr_in sa = {.sin_len = sizeof sa, .sin_family = AF_INET, .sin_port = htons(80)};
+    sa.sin_addr.s_addr = htonl(0x08080808);
+    errno = 0;
+    AP_ASSERT_EQ(connect(-1, (struct sockaddr *)&sa, sizeof sa), -1);
+    AP_ASSERT_EQ(errno, EBADF);
+}
+
+AP_TEST(fakeip_mode_leaves_non_tcp_queries_alone) {
+    use(ap_cfg(ap_socks_url(1080, nil), APDNSFakeIP));
+    struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_RAW}, *res = NULL;
+    getaddrinfo("example.com", "80", &hints, &res); // fake-IP 隧道只承載 TCP：SOCK_RAW 等查詢不得拿到假位址
+    AP_ASSERT(res == NULL || !ap_fakeip_is_fake(((struct sockaddr_in *)res->ai_addr)->sin_addr.s_addr));
+    if (res) freeaddrinfo(res);
+}
+
+AP_TEST(relay_preserves_fd_flags_and_tcp_options) {
+    uint16_t port;
+    int lfd = mock_server_listen(&port);
+    mock_record rec = {0};
+    pthread_t th = mock_socks5_serve(lfd, &rec);
+    use(ap_cfg(ap_socks_url(port, nil), APDNSLocal));
+    int fd = socket(AF_INET, SOCK_STREAM, 0), one = 1;
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+    setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof one);
+    AP_ASSERT_EQ(ap_connect_ipv4(fd, "127.0.0.1", kAPTargetPort), 0);
+    AP_ASSERT(fcntl(fd, F_GETFD) & FD_CLOEXEC); // dup2 會清掉 close-on-exec
+    int nodelay = 0, keepalive = 0;
+    socklen_t ol = sizeof nodelay;
+    AP_ASSERT_EQ(getsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, &ol), 0);
+    AP_ASSERT_EQ(getsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &keepalive, &ol), 0);
+    AP_ASSERT_EQ(nodelay, 1);
+    AP_ASSERT_EQ(keepalive, 1);
+    AP_ASSERT(ap_echo_roundtrip(fd) == 0);
+    close(fd);
     pthread_join(th, NULL);
     close(lfd);
     AP_ASSERT(rec.ok);
@@ -275,6 +349,11 @@ AP_TEST(failed_relay_is_logged) {
 
 int main(void) {
     AP_RUN(ellekit_path_hooks_via_MSHookFunction);
+    AP_RUN(proxy_host_by_name_is_not_reproxied);
+    AP_RUN(fakeip_mode_does_not_fake_the_proxy_host);
+    AP_RUN(invalid_fd_returns_ebadf);
+    AP_RUN(fakeip_mode_leaves_non_tcp_queries_alone);
+    AP_RUN(relay_preserves_fd_flags_and_tcp_options);
     AP_RUN(socks5_target_relayed_through_proxy);
     AP_RUN(http_target_relayed_through_proxy);
     AP_RUN(socks5_credentials_forwarded);

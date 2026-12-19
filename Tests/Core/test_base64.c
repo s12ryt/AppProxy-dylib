@@ -1,5 +1,5 @@
 // test_base64.c — APNetIO Base64 解碼測試（R13）
-// 案例：編碼往返 / padding 與無 padding / 非法輸入與緩衝區不足
+// 案例：編碼往返 / padding 與無 padding / 非法輸入與緩衝區不足 / 編碼不讀取終止字元之後的位元組
 #include "APNetIO.h"
 #include "ap_test.h"
 
@@ -29,9 +29,16 @@ AP_TEST(decode_rejects_invalid) {
     AP_ASSERT_EQ(ap_base64_decode("", dec, sizeof dec), 0);
 }
 
+AP_TEST(encode_ignores_bytes_after_terminator) {
+    char in[] = {'a', 0, 'z', 'z'}, enc[16]; // 終止字元之後的位元組不可讀取：越界讀會污染 padding
+    AP_ASSERT_EQ(ap_base64_encode(in, enc, sizeof enc), 0);
+    AP_ASSERT_STR_EQ(enc, "YQ==");
+}
+
 int main(void) {
     AP_RUN(decode_roundtrip);
     AP_RUN(decode_with_and_without_padding);
     AP_RUN(decode_rejects_invalid);
+    AP_RUN(encode_ignores_bytes_after_terminator);
     AP_SUMMARY();
 }

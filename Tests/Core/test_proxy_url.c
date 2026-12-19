@@ -141,8 +141,17 @@ AP_TEST(base64_userinfo_without_colon_kept_verbatim) {
     AP_ASSERT_STR_EQ(u.pass, "");
 }
 
+AP_TEST(base64_userinfo_with_control_chars_is_not_decoded) {
+    ap_proxy_url u;
+    // "ab:cd\0ef" 的 base64：含控制字元，不是帳密 → 整段視為使用者名稱，不得在 NUL 處悄悄截斷
+    AP_ASSERT_EQ(ap_proxy_url_parse("socks5://YWI6Y2QAZWY=@h:1", &u), AP_URL_OK);
+    AP_ASSERT_STR_EQ(u.user, "YWI6Y2QAZWY=");
+    AP_ASSERT_STR_EQ(u.pass, "");
+}
+
 int main(void) {
     AP_RUN(http_with_credentials);
+    AP_RUN(base64_userinfo_with_control_chars_is_not_decoded);
     AP_RUN(socks5_no_credentials);
     AP_RUN(socks5h_ipv6_remote_dns);
     AP_RUN(default_ports);

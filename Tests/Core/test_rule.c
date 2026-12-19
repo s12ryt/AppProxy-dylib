@@ -1,5 +1,5 @@
 // test_rule.c — APRule 略過規則測試（R3）
-// 案例：空清單 / 精確網域 / 後置萬用 / IPv4 CIDR / 精確 IP / 非法樣式忽略 / NULL 安全
+// 案例：空清單 / 精確網域 / 後置萬用 / IPv4 CIDR / 精確 IP / 非法樣式忽略 / NULL 安全 / 樣式前後空白修剪
 #include "APRule.h"
 #include "ap_test.h"
 
@@ -66,6 +66,13 @@ AP_TEST(invalid_patterns_ignored) {
     ap_rule_free(NULL);
 }
 
+AP_TEST(pattern_whitespace_is_trimmed) {
+    ap_rule_list_t *l = build(" *.apple.com ", "apple.com\t", NULL); // 手動編輯 JSON 帶到的前後空白
+    AP_ASSERT_EQ(ap_rule_match(l, "x.apple.com"), 1);
+    AP_ASSERT_EQ(ap_rule_match(l, "apple.com"), 1);
+    ap_rule_free(l);
+}
+
 int main(void) {
     AP_RUN(empty_list_matches_nothing);
     AP_RUN(exact_domain);
@@ -73,5 +80,6 @@ int main(void) {
     AP_RUN(cidr_ipv4);
     AP_RUN(domain_rule_ignores_ips_and_ipv6);
     AP_RUN(invalid_patterns_ignored);
+    AP_RUN(pattern_whitespace_is_trimmed);
     AP_SUMMARY();
 }

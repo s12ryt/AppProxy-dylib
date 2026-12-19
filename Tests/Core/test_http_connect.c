@@ -1,11 +1,13 @@
 // test_http_connect.c — APHTTPConnect 交握測試（R2）
-// 案例：無驗證 / Basic 驗證 / 407 / 非 2xx / IPv6 Host / 成功回覆後夾帶資料不被吞掉
+// 案例：無驗證 / Basic 驗證 / 407 / 非 2xx / IPv6 Host / 成功回覆後夾帶資料不被吞掉 / host 含控制字元拒絕並不送出
 #include "APHTTPConnect.h"
 #include "APNetIO.h"
 #include "ap_test.h"
 #include "mock_server.h"
 
+#include <poll.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 static int connect_mock(uint16_t port) { return ap_io_connect("127.0.0.1", port, 2000); }
@@ -127,6 +129,17 @@ AP_TEST(strerror_nonempty) {
     AP_ASSERT(ap_http_strerror(AP_HTTP_ERR_FORMAT)[0] != '\0');
 }
 
+AP_TEST(host_with_control_chars_is_rejected) {
+    int sv[2];
+    AP_ASSERT_EQ(socketpair(AF_UNIX, SOCK_STREAM, 0, sv), 0);
+    // host 來自 app 的 getaddrinfo（fake-IP 模式）：含 CR/LF 可注入 header，必須拒絕且一個位元組都不送
+    AP_ASSERT_EQ(ap_http_connect(sv[0], "evil.com\r\nX-Injected: 1", 80, NULL, NULL, 100), AP_HTTP_ERR_FORMAT);
+    struct pollfd pfd = {sv[1], POLLIN, 0};
+    AP_ASSERT_EQ(poll(&pfd, 1, 100), 0);
+    close(sv[0]);
+    close(sv[1]);
+}
+
 int main(void) {
     AP_RUN(no_auth_connect);
     AP_RUN(basic_auth);
@@ -135,5 +148,6 @@ int main(void) {
     AP_RUN(ipv6_host);
     AP_RUN(piggybacked_data_preserved);
     AP_RUN(strerror_nonempty);
+    AP_RUN(host_with_control_chars_is_rejected);
     AP_SUMMARY();
 }
