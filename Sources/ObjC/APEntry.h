@@ -4,12 +4,12 @@
 //   APEntryLoadConfigAtPath:    設定檔存在才載入，缺檔回 nil
 //   APEntryInstallConfig        套用設定並安裝 URLSession / socket 攔截（nil = 全部放行）
 //   APEntryStart()              constructor 進入點：guest 載設定裝攔截；LC 行程交給 APEntryInstallUI
-//   APEntryInstallUI            弱符號，由 Sources/iOS/APUIEntry.m 提供強定義；不存在時略過
+//   APEntryInstallUI            弱定義（空）；Sources/iOS/APUIEntry.m 的強定義會覆蓋它
 #import <Foundation/Foundation.h>
 
 @class APConfig;
 
-extern void APEntryInstallUI(void) __attribute__((weak_import));
+void APEntryInstallUI(void);
 
 BOOL APEntryIsGuestProcess(void);
 APConfig *APEntryLoadConfigAtPath(NSString *path);
