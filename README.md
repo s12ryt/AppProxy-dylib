@@ -54,7 +54,7 @@ Saving writes `AppProxy.json` next to the dylib:
 
 ## Troubleshooting
 
-**No floating button?** Look for `AppProxy.log` next to the dylib in the tweaks folder — every load writes a line there.
+**No floating button?** Look for `AppProxy.log` next to the dylib in the tweaks folder — every load writes a line there. The `loaded: v…` line (v0.2.4+) shows which build is installed.
 
 - No log file at all → the dylib was never loaded into LC. Usual causes:
   - Not signed with your certificate: tap Sign in the "Tweaks" tab, or launch any app once.
