@@ -14,10 +14,13 @@
 // 此處只在取值時壓掉警告，測試本體用這些複本對照實作輸出
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-static NSString *const kHTTPHost = (__bridge NSString *)kCFStreamPropertyHTTPProxyHost;
-static NSString *const kHTTPPort = (__bridge NSString *)kCFStreamPropertyHTTPProxyPort;
-static NSString *const kHTTPSHost = (__bridge NSString *)kCFStreamPropertyHTTPSProxyHost;
-static NSString *const kHTTPSPort = (__bridge NSString *)kCFStreamPropertyHTTPSProxyPort;
+static NSString *kHTTPHost, *kHTTPPort, *kHTTPSHost, *kHTTPSPort;
+static void init_http_keys(void) {
+    kHTTPHost = (__bridge NSString *)kCFStreamPropertyHTTPProxyHost;
+    kHTTPPort = (__bridge NSString *)kCFStreamPropertyHTTPProxyPort;
+    kHTTPSHost = (__bridge NSString *)kCFStreamPropertyHTTPSProxyHost;
+    kHTTPSPort = (__bridge NSString *)kCFStreamPropertyHTTPSProxyPort;
+}
 #pragma clang diagnostic pop
 
 static APConfig *cfg(BOOL enabled, NSString *url) {
@@ -106,6 +109,7 @@ AP_TEST(install_respects_disabled_and_nil_config) {
 }
 
 int main(void) {
+    init_http_keys();
     AP_RUN(socks5_dictionary);
     AP_RUN(http_dictionary_with_auth);
     AP_RUN(http_dictionary_without_auth_has_no_credentials);
