@@ -20,7 +20,7 @@ AP_TEST(appends_lines_in_order) {
     APLog(@"first");
     APLog(@"second");
     NSString *s = contents();
-    AP_ASSERT([s hasSuffix:@"first\n"]);
+    AP_ASSERT([s hasSuffix:@"second\n"]);
     AP_ASSERT([s rangeOfString:@"first\n"].location < [s rangeOfString:@"second\n"].location);
 }
 
