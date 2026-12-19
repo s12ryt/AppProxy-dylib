@@ -26,7 +26,7 @@ AP_TEST(guest_detection_follows_env) {
 }
 
 AP_TEST(load_config_missing_file_is_nil) {
-    AP_ASSERT([APEntryLoadConfigAtPath:@"/nonexistent/AppProxy.json"] == nil);
+    AP_ASSERT(APEntryLoadConfigAtPath(@"/nonexistent/AppProxy.json") == nil);
 }
 
 AP_TEST(load_config_parses_json) {
