@@ -14,6 +14,9 @@
 
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
+#ifndef AP_VERSION
+#define AP_VERSION "dev" // build.sh 以 -DAP_VERSION 注入 git tag
+#endif
 #include <mach-o/loader.h>
 #include <stdlib.h>
 #include <string.h>
@@ -56,7 +59,7 @@ void APEntryInstallConfig(APConfig *config) {
 void APEntryStart(void) {
     BOOL guest = APEntryIsGuestProcess();
     NSString *path = [APConfig configPathBesideImage];
-    APLog(@"loaded: bundle=%@ guest=%d config=%@", NSBundle.mainBundle.bundleIdentifier, guest, path);
+    APLog(@"loaded: v%s bundle=%@ guest=%d config=%@", AP_VERSION, NSBundle.mainBundle.bundleIdentifier, guest, path);
     APLog(@"env: HOME=%s CFFIXED_USER_HOME=%s LC_HOME_PATH=%s", getenv("HOME") ?: "-", getenv("CFFIXED_USER_HOME") ?: "-",
           getenv("LC_HOME_PATH") ?: "-");
     if (!guest) return;

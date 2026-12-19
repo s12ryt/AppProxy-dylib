@@ -79,7 +79,7 @@ static int ap_is_proxy_endpoint(const ap_proxy_url *u, uint32_t ip, uint16_t por
     struct in_addr a;
     if (inet_pton(AF_INET, u->host, &a) == 1) return a.s_addr == ip;
     os_unfair_lock_lock(&sProxyLock);
-    if (strcasecmp(sProxy.host, u->host) != 0) { // 網域名稱的代理：只解析一次並快取（tInHook 讓 getaddrinfo 攔截放行）
+    if (strcasecmp(sProxy.host, u->host) != 0 || !sProxy.count) { // 網域名稱的代理：解析一次並快取，失敗不快取（tInHook 讓 getaddrinfo 攔截放行）
         snprintf(sProxy.host, sizeof sProxy.host, "%s", u->host);
         sProxy.count = 0;
         tInHook = 1;
@@ -90,6 +90,7 @@ static int ap_is_proxy_endpoint(const ap_proxy_url *u, uint32_t ip, uint16_t por
             freeaddrinfo(res);
         }
         tInHook = 0;
+        if (!sProxy.count) sProxy.host[0] = 0;
     }
     int hit = 0;
     for (int i = 0; i < sProxy.count; i++) hit |= sProxy.addrs[i].s_addr == ip;

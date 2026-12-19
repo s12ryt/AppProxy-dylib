@@ -6,8 +6,11 @@
 //   4. 控制項 target / action                switch、segmented、文字欄變更即寫回 config
 //   5. -tableView:didSelectRow:             略過清單 push 編輯器；App 列循環 跟隨預設 → 代理 → 直連
 //   6. -ap_close / -ap_save / -ap_alert    關閉頁面；儲存到 dylib 旁的 AppProxy.json（啟用時先驗證代理 URL；失敗以警示告知）
-//   7. 模式 / DNS 對照                       APModeTitle、APDNSIndex、APDNSMode
+//   7. 模式 / DNS 對照                       APModeTitle、APDNSIndex、APDNSMode；第二區 footer 顯示版本（AP_VERSION）
 #import "APSettingsViewController.h"
+#ifndef AP_VERSION
+#define AP_VERSION "dev"
+#endif
 #import "APAppList.h"
 #import "APBypassEditorViewController.h"
 #import "APConfig.h"
@@ -111,7 +114,7 @@ static NSArray<NSString *> *APAppDirectories(void) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     (void)tableView;
-    return section == 0 ? @"儲存後重新開啟 App 生效。未列出的 App 跟隨預設模式。" : nil;
+    return section == 0 ? @"儲存後重新開啟 App 生效。未列出的 App 跟隨預設模式。" : [NSString stringWithFormat:@"AppProxy v%s", AP_VERSION];
 }
 
 - (UISegmentedControl *)ap_segmented:(NSArray<NSString *> *)titles index:(NSInteger)index action:(SEL)action {
