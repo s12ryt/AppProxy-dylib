@@ -14,7 +14,7 @@ void APLogSetPath(NSString *path) {
 }
 
 NSString *APLogPath(void) {
-    return sPath ?: [[APConfig configPathBesideImage] stringByDeletingLastPathComponent].stringByAppendingPathComponent:@"AppProxy.log";
+    return sPath ?: [[[APConfig configPathBesideImage] stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"AppProxy.log"];
 }
 
 void APLog(NSString *format, ...) {
