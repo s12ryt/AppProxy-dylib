@@ -19,3 +19,4 @@
 - [x] R7 iOS UI 浮鈕 + 設定頁（可測層 `APAppList` + `bypassText` run 50423423743；iOS 薄殼 run 50425369414 全綠）
 - [x] R8 建置驗證 + README + 代碼審視（README af75108 run 50425833712；審視發現 UDP socket connect 被接管 → RED 5b368c8 run 50426064402 → GREEN a03f91a run 50426418103 全綠 ObjC 42）
 - [x] R9 Release workflow：`.github/workflows/release.yml`（v* tag / 手動觸發 → 測試 → 建置 → gh release 上傳）+ `Tests/test_workflows.sh` 靜態檢查（RED 29226b0 → GREEN 498e109 run 50427208709）；tag v0.1.0 → Release run 50427402557 成功，附件 AppProxy.dylib（178 KB arm64）+ AppProxy.zip
+- [x] R10 倉庫公開 + 三語 README：`README.md` 英文（主）、`README.zh-CN.md`、`README.zh-TW.md`（d35565d）；`gh repo edit --visibility public`、補英文 description 與 topics；匿名 HTTP 驗證三檔 200、Release zip 302
