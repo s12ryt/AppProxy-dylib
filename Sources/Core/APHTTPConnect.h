@@ -12,7 +12,7 @@ typedef enum {
     AP_HTTP_ERR_IO = -1,
     AP_HTTP_ERR_STATUS = -2, // 非 2xx 且非 407
     AP_HTTP_ERR_AUTH = -3,   // 407
-    AP_HTTP_ERR_FORMAT = -4, // 請求超過緩衝區
+    AP_HTTP_ERR_FORMAT = -4, // 請求無法組出：超過緩衝區，或 host 含控制字元
 } ap_http_err;
 
 ap_http_err ap_http_connect(int fd, const char *host, uint16_t port, const char *user, const char *pass,

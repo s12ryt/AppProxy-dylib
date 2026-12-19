@@ -1,7 +1,8 @@
 // APHTTPConnect.c — HTTP CONNECT 交握實作
 // 功能：
 //   appendf / append_host  帶上限的請求組裝（IPv6 host 自動加 []）
-//   ap_http_connect        組 CONNECT 請求（Host / Proxy-Connection / 選擇性 Proxy-Authorization: Basic）
+//   ap_http_connect        host 含非可列印 ASCII 字元（CR/LF 可注入 header）直接拒絕；
+//                     組 CONNECT 請求（Host / Proxy-Connection / 選擇性 Proxy-Authorization: Basic）
 //                     → 讀到 \r\n\r\n → 依狀態碼回傳結果
 //   ap_http_strerror  錯誤碼轉字串
 #include "APHTTPConnect.h"
@@ -34,6 +35,10 @@ static size_t append_host(char *buf, size_t n, const char *host, uint16_t port) 
 
 ap_http_err ap_http_connect(int fd, const char *host, uint16_t port, const char *user, const char *pass,
                             int timeout_ms) {
+    if (!host || !*host) return AP_HTTP_ERR_FORMAT;
+    for (const unsigned char *p = (const unsigned char *)host; *p; p++) {
+        if (*p <= ' ' || *p > 0x7e) return AP_HTTP_ERR_FORMAT; // host 來自 app：擋 CR/LF 等 header 注入
+    }
     char req[AP_HTTP_REQ_MAX];
     size_t n = appendf(req, 0, "CONNECT ");
     n = append_host(req, n, host, port);

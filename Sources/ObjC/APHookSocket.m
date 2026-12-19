@@ -3,8 +3,9 @@
 //   current_config / current_bundle_id   os_unfair_lock 保護的設定讀取（bundle ID 未設時取 mainBundle）
 //   ap_hook_via_ellekit                  有 MSHookFunction（LC 內建 ElleKit）時直接改 connect / getaddrinfo 函式本體，不受 chained fixups 影響
 //   +install                             先走 ElleKit，不可用才 fishhook rebind（dispatch_once，冪等）；log 記錄採用路徑
-//   ap_getaddrinfo                       remote DNS：網域 → fake-IP；IP 字串、UDP、非代理流量交原函式
-//   ap_relay_connect                     連代理並交握；成功後以 dup2 讓呼叫者的 fd 接上隧道，失敗回 errno；前 20 次記 log
+//   ap_getaddrinfo                       remote DNS：網域 → fake-IP；IP 字串、代理主機本身、UDP/RAW、非代理流量交原函式
+//   ap_is_proxy_endpoint                 目標是否就是代理伺服器本身（IP 字串直接比；網域只解析一次並快取）
+//   ap_relay_connect                     連代理並交握；成功後以 dup2 讓呼叫者的 fd 接上隧道（保留 fd 旗標與 TCP 選項），失敗回 errno；前 20 次記 log
 //   ap_connect                           connect 攔截入口：AF_INET 以外、非 TCP、不需代理或連到代理本身者原樣放行
 #import "APHookSocket.h"
 
@@ -25,9 +26,11 @@
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -68,6 +71,31 @@ static int ap_ipv4_target(const struct sockaddr *sa, socklen_t len, uint32_t *ip
 }
 
 static _Atomic int sRelayLogs;
+static os_unfair_lock sProxyLock = OS_UNFAIR_LOCK_INIT;
+static struct { char host[256]; struct in_addr addrs[8]; int count; } sProxy;
+
+static int ap_is_proxy_endpoint(const ap_proxy_url *u, uint32_t ip, uint16_t port) { // 不可用 sLock：getaddrinfo 攔截會經 current_config() 取它
+    if (port != u->port) return 0;
+    struct in_addr a;
+    if (inet_pton(AF_INET, u->host, &a) == 1) return a.s_addr == ip;
+    os_unfair_lock_lock(&sProxyLock);
+    if (strcasecmp(sProxy.host, u->host) != 0) { // 網域名稱的代理：只解析一次並快取（tInHook 讓 getaddrinfo 攔截放行）
+        snprintf(sProxy.host, sizeof sProxy.host, "%s", u->host);
+        sProxy.count = 0;
+        tInHook = 1;
+        struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM}, *res = NULL;
+        if (getaddrinfo(u->host, NULL, &hints, &res) == 0) {
+            for (struct addrinfo *ai = res; ai && sProxy.count < 8; ai = ai->ai_next)
+                if (ai->ai_family == AF_INET) sProxy.addrs[sProxy.count++] = ((struct sockaddr_in *)ai->ai_addr)->sin_addr;
+            freeaddrinfo(res);
+        }
+        tInHook = 0;
+    }
+    int hit = 0;
+    for (int i = 0; i < sProxy.count; i++) hit |= sProxy.addrs[i].s_addr == ip;
+    os_unfair_lock_unlock(&sProxyLock);
+    return hit;
+}
 
 static int ap_relay_connect(int fd, const ap_proxy_url *u, const char *host, uint16_t port) {
     tInHook = 1;
@@ -77,9 +105,16 @@ static int ap_relay_connect(int fd, const ap_proxy_url *u, const char *host, uin
                  ? ap_socks5_handshake(pfd, host, port, u->user, u->pass, AP_HANDSHAKE_TIMEOUT_MS)
                  : ap_http_connect(pfd, host, port, u->user, u->pass, AP_HANDSHAKE_TIMEOUT_MS);
         if (rc == 0) {
-            int flags = fcntl(fd, F_GETFL, 0);
+            int flags = fcntl(fd, F_GETFL, 0), fdflags = fcntl(fd, F_GETFD, 0), nodelay = 0, keepalive = 0;
+            socklen_t ol = sizeof nodelay;
+            if (getsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, &ol) == 0) setsockopt(pfd, IPPROTO_TCP, TCP_NODELAY, &nodelay, ol);
+            ol = sizeof keepalive;
+            if (getsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &keepalive, &ol) == 0) setsockopt(pfd, SOL_SOCKET, SO_KEEPALIVE, &keepalive, ol);
             err = dup2(pfd, fd) < 0 ? EBADF : 0; // 呼叫者的 fd 改指向代理隧道
-            if (!err && flags >= 0) fcntl(fd, F_SETFL, flags);
+            if (!err) {
+                if (flags >= 0) fcntl(fd, F_SETFL, flags);
+                if (fdflags >= 0) fcntl(fd, F_SETFD, fdflags); // dup2 會清掉 FD_CLOEXEC
+            }
         } else if (rc == AP_SOCKS5_ERR_AUTH || rc == AP_HTTP_ERR_AUTH) {
             err = EACCES;
         }
@@ -103,7 +138,7 @@ static int ap_connect(int fd, const struct sockaddr *addr, socklen_t len) {
     if (tInHook || !cfg.enabled || !ap_ipv4_target(addr, len, &ip, &port)) return orig_connect(fd, addr, len);
     int type = 0;
     socklen_t tl = sizeof type;
-    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) == 0 && type != SOCK_STREAM) return orig_connect(fd, addr, len); // 隧道只承載 TCP
+    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) != 0 || type != SOCK_STREAM) return orig_connect(fd, addr, len); // 無效 fd 或非 TCP：隧道只承載 TCP
     ap_proxy_url u;
     if (![cfg proxyURLParsed:&u]) return orig_connect(fd, addr, len);
 
@@ -111,9 +146,10 @@ static int ap_connect(int fd, const struct sockaddr *addr, socklen_t len) {
     if (ap_fakeip_is_fake(ip)) {
         const char *domain = [cfg remoteDNS] ? ap_fakeip_reverse(sFakeIP, ip) : NULL;
         if (!domain || snprintf(host, sizeof host, "%s", domain) >= (int)sizeof host) return orig_connect(fd, addr, len);
+        if (port == u.port && strcasecmp(domain, u.host) == 0) return orig_connect(fd, addr, len); // 目標就是代理本身
     } else {
         if (!inet_ntop(AF_INET, &ip, host, sizeof host)) return orig_connect(fd, addr, len);
-        if (port == u.port && strcmp(host, u.host) == 0) return orig_connect(fd, addr, len); // 目標就是代理本身
+        if (ap_is_proxy_endpoint(&u, ip, port)) return orig_connect(fd, addr, len); // 目標就是代理本身
     }
     if (![cfg shouldProxyBundleID:current_bundle_id() host:[NSString stringWithUTF8String:host]]) {
         return orig_connect(fd, addr, len);
@@ -126,8 +162,11 @@ static int ap_getaddrinfo(const char *node, const char *service, const struct ad
     struct in_addr literal;
     if (tInHook || !cfg.enabled || ![cfg remoteDNS] || !node || !res || !sFakeIP) goto original;
     if (strchr(node, ':') || inet_pton(AF_INET, node, &literal) == 1) goto original;
-    if (hints && ((hints->ai_flags & AI_NUMERICHOST) || hints->ai_family == AF_INET6 || hints->ai_socktype == SOCK_DGRAM)) {
-        goto original; // fake-IP 隧道只承載 TCP，UDP 查詢不能拿到假位址
+    ap_proxy_url u;
+    if (![cfg proxyURLParsed:&u] || strcasecmp(node, u.host) == 0) goto original; // 代理主機本身必須拿到真實位址
+    if (hints && ((hints->ai_flags & AI_NUMERICHOST) || hints->ai_family == AF_INET6 ||
+                  (hints->ai_socktype && hints->ai_socktype != SOCK_STREAM))) {
+        goto original; // fake-IP 隧道只承載 TCP，UDP/RAW 查詢不能拿到假位址
     }
 
     char *end;
@@ -193,10 +232,10 @@ static int ap_hook_via_ellekit(void) {
             {"getaddrinfo", (void *)ap_getaddrinfo, (void **)&orig_getaddrinfo},
         };
         rebind_symbols(rb, 2);
-        if (!orig_connect) orig_connect = (int (*)(int, const struct sockaddr *, socklen_t))dlsym(RTLD_NEXT, "connect");
+        if (!orig_connect) orig_connect = (int (*)(int, const struct sockaddr *, socklen_t))dlsym(RTLD_DEFAULT, "connect");
         if (!orig_getaddrinfo) {
             orig_getaddrinfo = (int (*)(const char *, const char *, const struct addrinfo *, struct addrinfo **))dlsym(
-                RTLD_NEXT, "getaddrinfo");
+                RTLD_DEFAULT, "getaddrinfo");
         }
     });
 }

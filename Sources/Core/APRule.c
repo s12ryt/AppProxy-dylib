@@ -1,7 +1,7 @@
 // APRule.c — 略過規則實作
 // 功能：
 //   mask / ci_equal          CIDR 遮罩、大小寫不敏感字串比較
-//   ap_rule_parse           解析樣式：含 '/' → CIDR；"*." 開頭 → 後置萬用；其餘 → 精確；非法忽略
+//   ap_rule_parse           解析樣式（先修剪前後空白）：含 '/' → CIDR；"*." 開頭 → 後置萬用；其餘 → 精確；非法或配置失敗忽略
 //   ap_rule_match           依序比對所有規則
 //   ap_rule_free            釋放
 #include "APRule.h"
@@ -57,19 +57,25 @@ ap_rule_list_t *ap_rule_parse(const char *const *patterns, int count) {
         free(l);
         return NULL;
     }
+    char pat[256];
     for (int i = 0; i < count; i++) {
         const char *p = patterns[i];
+        if (!p) continue;
+        while (*p && isspace((unsigned char)*p)) p++; // 手動編輯的 JSON 常帶到前後空白
+        size_t n = strlen(p);
+        while (n && isspace((unsigned char)p[n - 1])) n--;
+        if (!n || n >= sizeof pat) continue;
+        memcpy(pat, p, n), pat[n] = 0;
+        p = pat;
         rule r = {0};
-        if (!p || !*p) continue;
         if (strchr(p, '/')) {
             parse_cidr(&r, p);
         } else if (strncmp(p, "*.", 2) == 0 && p[2]) {
-            r.type = RULE_SUFFIX;
-            r.domain = strdup(p + 2);
+            r.type = RULE_SUFFIX, r.domain = strdup(p + 2);
         } else {
-            r.type = RULE_EXACT;
-            r.domain = strdup(p);
+            r.type = RULE_EXACT, r.domain = strdup(p);
         }
+        if (!r.domain && r.type != RULE_CIDR) r.type = RULE_NONE; // strdup 失敗：略過，之後比對才不會解引用 NULL
         if (r.type != RULE_NONE) l->items[l->count++] = r;
     }
     return l;

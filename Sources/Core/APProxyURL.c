@@ -51,13 +51,14 @@ static int percent_decode(char *s, size_t len) {
 
 static int try_base64_userinfo(char *auth) {
     char decoded[AP_URL_CRED_MAX * 2];
-    if (ap_base64_decode(auth, decoded, sizeof decoded) <= 0) return 0;
-    char *split = strchr(decoded, ':');
-    if (!split || !split[1] || decoded == split) return 0; // 必須是 user:pass
-    for (const unsigned char *p = (const unsigned char *)decoded; *p; p++) {
-        if (*p <= ' ' || *p > 0x7e) return 0; // 非可列印 ASCII：不是帳密
+    int n = ap_base64_decode(auth, decoded, sizeof decoded);
+    if (n <= 0) return 0;
+    char *split = memchr(decoded, ':', (size_t)n);
+    if (!split || split == decoded || split + 1 >= decoded + n) return 0; // 必須是 user:pass
+    for (int i = 0; i < n; i++) { // 依解碼長度逐 byte 檢查：含控制字元（含 NUL）的內容不是帳密
+        if ((unsigned char)decoded[i] <= ' ' || (unsigned char)decoded[i] > 0x7e) return 0;
     }
-    strcpy(auth, decoded);
+    memmove(auth, decoded, (size_t)n), auth[n] = 0;
     return 1;
 }
 

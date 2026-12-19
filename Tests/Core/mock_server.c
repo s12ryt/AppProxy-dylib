@@ -143,15 +143,15 @@ out:
 // ---- HTTP CONNECT ----
 static void base64(const char *in, char *out, size_t out_size) {
     static const char tab[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    size_t o = 0;
-    for (size_t i = 0; in[i] && o + 4 < out_size; i += 3) {
+    size_t len = in ? strlen(in) : 0, o = 0;
+    for (size_t i = 0; i < len && o + 4 < out_size; i += 3) { // 以長度判斷尾端，不讀終止字元之後的位元組
         uint32_t v = (uint8_t)in[i] << 16;
-        if (in[i + 1]) v |= (uint8_t)in[i + 1] << 8;
-        if (in[i + 2]) v |= (uint8_t)in[i + 2];
+        if (i + 1 < len) v |= (uint8_t)in[i + 1] << 8;
+        if (i + 2 < len) v |= (uint8_t)in[i + 2];
         out[o++] = tab[(v >> 18) & 63];
         out[o++] = tab[(v >> 12) & 63];
-        out[o++] = in[i + 1] ? tab[(v >> 6) & 63] : '=';
-        out[o++] = in[i + 2] ? tab[v & 63] : '=';
+        out[o++] = i + 1 < len ? tab[(v >> 6) & 63] : '=';
+        out[o++] = i + 2 < len ? tab[v & 63] : '=';
     }
     out[o] = 0;
 }
