@@ -7,6 +7,7 @@
 //   -effectiveModeForBundleID:             依 apps 覆寫與 defaultMode 得出 proxy / direct
 //   -shouldProxyBundleID:host:             是否走代理（已啟用 + 模式為 proxy + host 未略過）
 //   -remoteDNS                             是否由代理端解析（dnsMode=fakeip，或 auto 且 URL 為 socks5h）
+//   -bypassText / -setBypassText:          略過清單的換行文字版（設定頁編輯用）
 #import <Foundation/Foundation.h>
 #include "APProxyURL.h"
 
@@ -33,5 +34,7 @@ extern NSString *const APDNSAuto;
 - (NSString *)effectiveModeForBundleID:(NSString *)bundleID;
 - (BOOL)shouldProxyBundleID:(NSString *)bundleID host:(NSString *)host;
 - (BOOL)remoteDNS;
+- (NSString *)bypassText;
+- (void)setBypassText:(NSString *)text;
 
 @end

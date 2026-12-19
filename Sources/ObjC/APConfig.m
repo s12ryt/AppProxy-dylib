@@ -6,6 +6,7 @@
 //   -saveToPath:                              apps 展開為 {mode:…} 後原子寫入
 //   -setBypass: / -setRules                   同步重建 APRule 規則清單
 //   -proxyURLParsed: / -effectiveModeForBundleID: / -shouldProxyBundleID:host: / -remoteDNS
+//   -bypassText / -setBypassText:           略過清單 ⇄ 換行文字
 #import "APConfig.h"
 
 #include "APRule.h"
@@ -146,6 +147,16 @@ static BOOL ap_bool(id v, BOOL fallback) { return [v isKindOfClass:[NSNumber cla
     if ([self.dnsMode isEqualToString:APDNSFakeIP]) return YES;
     ap_proxy_url u;
     return [self proxyURLParsed:&u] && u.remote_dns;
+}
+
+#pragma mark - 略過清單文字
+
+- (NSString *)bypassText {
+    return @"";
+}
+
+- (void)setBypassText:(NSString *)text {
+    (void)text;
 }
 
 @end

@@ -1,5 +1,5 @@
 // test_config.m — APConfig 設定模型測試（R4）
-// 案例：缺檔預設 / 有效 JSON / 壞 JSON / 缺欄位 / 儲存往返 / 有效模式 / URL 解析 / bypass / remoteDNS
+// 案例：缺檔預設 / 有效 JSON / 壞 JSON / 缺欄位 / 儲存往返 / 有效模式 / URL 解析 / bypass / remoteDNS / bypassText
 #import "APConfig.h"
 #import "ap_test.h"
 
@@ -129,6 +129,24 @@ AP_TEST(remote_dns) {
     AP_ASSERT_EQ(c.remoteDNS, 1);
 }
 
+AP_TEST(bypass_text_roundtrip) {
+    APConfig *c = [[APConfig alloc] init];
+    c.bypassText = @"*.apple.com\n\n  10.0.0.0/8  \nlocalhost";
+    AP_ASSERT_EQ(c.bypass.count, 3);
+    AP_ASSERT_NS_EQ(c.bypass[1], "10.0.0.0/8");
+    AP_ASSERT_NS_EQ(c.bypassText, "*.apple.com\n10.0.0.0/8\nlocalhost");
+}
+
+AP_TEST(bypass_text_empty_clears) {
+    APConfig *c = [[APConfig alloc] init];
+    c.bypass = @[@"x.com"];
+    c.bypassText = @" \n\n\t";
+    AP_ASSERT_EQ(c.bypass.count, 0);
+    AP_ASSERT_NS_EQ(c.bypassText, "");
+    c.bypassText = nil;
+    AP_ASSERT_EQ(c.bypass.count, 0);
+}
+
 AP_TEST(config_path_ends_with_json) {
     AP_ASSERT([[[APConfig configPathBesideImage] lastPathComponent] isEqualToString:@"AppProxy.json"]);
 }
@@ -144,6 +162,8 @@ int main(void) {
         AP_RUN(proxy_url_parse);
         AP_RUN(should_proxy_respects_enabled_mode_and_bypass);
         AP_RUN(remote_dns);
+        AP_RUN(bypass_text_roundtrip);
+        AP_RUN(bypass_text_empty_clears);
         AP_RUN(config_path_ends_with_json);
         AP_SUMMARY();
     }
