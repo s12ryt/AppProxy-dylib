@@ -1,6 +1,6 @@
 // APNetIO.c — socket 讀寫工具實作（POSIX）
 // 功能：
-//   ap_io_connect      getaddrinfo → non-blocking connect + poll 逾時 → 還原 blocking
+//   ap_io_connect      getaddrinfo → non-blocking connect + poll 逾時 → 還原 blocking；失敗路徑皆設明確 errno
 //   ap_io_read         poll 等可讀後 recv，直到讀滿
 //   ap_io_write        poll 等可寫後 send，直到寫滿
 //   ap_io_read_until   逐 byte 讀到 needle（含），保證不會多讀
@@ -28,7 +28,10 @@ int ap_io_connect(const char *host, uint16_t port, int timeout_ms) {
     hints.ai_socktype = SOCK_STREAM;
     char portstr[8];
     snprintf(portstr, sizeof portstr, "%u", (unsigned)port);
-    if (getaddrinfo(host, portstr, &hints, &res) != 0) return -1;
+    if (getaddrinfo(host, portstr, &hints, &res) != 0) {
+        errno = EHOSTUNREACH;
+        return -1;
+    }
 
     int fd = -1;
     for (struct addrinfo *ai = res; ai; ai = ai->ai_next) {
@@ -38,17 +41,21 @@ int ap_io_connect(const char *host, uint16_t port, int timeout_ms) {
         fcntl(fd, F_SETFL, flags | O_NONBLOCK);
         int rc = connect(fd, ai->ai_addr, ai->ai_addrlen);
         if (rc < 0 && errno != EINPROGRESS) {
-            close(fd);
+            int err = errno;
+            close(fd); // close 可能覆蓋 errno
             fd = -1;
+            errno = err;
             continue;
         }
         if (rc < 0) {
             int err = 0;
             socklen_t len = sizeof err;
-            if (wait_ready(fd, POLLOUT, timeout_ms) < 0 || getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) < 0 ||
-                err != 0) {
+            if (wait_ready(fd, POLLOUT, timeout_ms) < 0) err = ETIMEDOUT;
+            else if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) < 0) err = ECONNREFUSED;
+            if (err) {
                 close(fd);
                 fd = -1;
+                errno = err;
                 continue;
             }
         }
@@ -56,6 +63,7 @@ int ap_io_connect(const char *host, uint16_t port, int timeout_ms) {
         break;
     }
     freeaddrinfo(res);
+    if (fd < 0 && (!errno || errno == EINPROGRESS)) errno = ECONNREFUSED;
     return fd;
 }
 

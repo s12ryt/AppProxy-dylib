@@ -1,6 +1,6 @@
 // APNetIO.h — 帶逾時的 socket 讀寫工具（POSIX）
 // 功能：
-//   ap_io_connect      以逾時連線至 host:port，回傳 fd（失敗 -1）
+//   ap_io_connect      以逾時連線至 host:port，回傳 fd；失敗回 -1 並設 errno（EHOSTUNREACH 無法解析 / ETIMEDOUT 逾時 / 其餘為連線錯誤）
 //   ap_io_read         讀滿 n bytes
 //   ap_io_write        寫滿 n bytes
 //   ap_io_read_until   逐 byte 讀到 needle（含）為止，不會多讀；out_len 含 needle

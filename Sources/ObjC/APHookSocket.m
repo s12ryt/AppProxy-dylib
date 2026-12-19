@@ -84,7 +84,7 @@ static int ap_relay_connect(int fd, const ap_proxy_url *u, const char *host, uin
         }
         close(pfd);
     } else {
-        err = errno ? errno : ETIMEDOUT; // 連不到代理：保留真實原因（稍後的 log I/O 會覆蓋 errno）
+        err = errno ? errno : ECONNREFUSED; // 連不到代理：保留 ap_io_connect 設定的真實原因（稍後的 log I/O 會覆蓋 errno）
     }
     tInHook = 0;
     if (atomic_fetch_add(&sRelayLogs, 1) < 20) { // 限量：避免洗版
