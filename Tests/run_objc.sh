@@ -14,7 +14,7 @@ for t in "${tests[@]}"; do
     name=$(basename "$t" .m)
     out="build/tests/$name"
     if xcrun clang -fobjc-arc -Wall -Wextra -Werror -pthread \
-        -I Sources/Core -I Sources/ObjC -I Tests -framework Foundation -framework CFNetwork \
+        -I Sources/Core -I Sources/ObjC -I Tests -I Tests/Core -framework Foundation -framework CFNetwork \
         -Wl,-no_fixup_chains \
         -o "$out" "$t" "${srcs[@]}" Tests/Core/mock_server.c; then
         "./$out" || status=1

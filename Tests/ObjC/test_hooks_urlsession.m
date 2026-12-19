@@ -1,4 +1,4 @@
-// test_hooks_urlsession.m — APHooURLSession 測試（R5）
+// test_hooks_urlsession.m — APHookURLSession 測試（R5）
 // 案例：SOCKS5 字典 / HTTP 字典含帳密 / HTTP 無帳密 / 未啟用或壞網址回 nil / bundle 模式 direct 回 nil
 //      swizzle 後 default 與 ephemeral 含代理 / 未啟用或無設定時不注入
 #import <CFNetwork/CFNetwork.h>
@@ -9,6 +9,16 @@
 #include "ap_test.h"
 
 #define KEY(cf) (__bridge NSString *)(cf)
+
+// HTTP 代理鍵在 macOS 10.11 起標為 deprecated，但仍是 connectionProxyDictionary 規定的鍵；
+// 此處只在取值時壓掉警告，測試本體用這些複本對照實作輸出
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+static NSString *const kHTTPHost = (__bridge NSString *)kCFStreamPropertyHTTPProxyHost;
+static NSString *const kHTTPPort = (__bridge NSString *)kCFStreamPropertyHTTPProxyPort;
+static NSString *const kHTTPSHost = (__bridge NSString *)kCFStreamPropertyHTTPSProxyHost;
+static NSString *const kHTTPSPort = (__bridge NSString *)kCFStreamPropertyHTTPSProxyPort;
+#pragma clang diagnostic pop
 
 static APConfig *cfg(BOOL enabled, NSString *url) {
     APConfig *c = [APConfig new];
@@ -36,10 +46,10 @@ AP_TEST(http_dictionary_with_auth) {
     NSDictionary *d = dict(YES, @"http://user:secret@127.0.0.1:8001");
     AP_ASSERT(d != nil);
     AP_ASSERT([d[KEY(kCFProxyTypeKey)] isEqualToString:(__bridge NSString *)kCFProxyTypeHTTP]);
-    AP_ASSERT_NS_EQ(d[KEY(kCFStreamPropertyHTTPProxyHost)], "127.0.0.1");
-    AP_ASSERT_EQ([d[KEY(kCFStreamPropertyHTTPProxyPort)] intValue], 8001);
-    AP_ASSERT_NS_EQ(d[KEY(kCFStreamPropertyHTTPSProxyHost)], "127.0.0.1");
-    AP_ASSERT_EQ([d[KEY(kCFStreamPropertyHTTPSProxyPort)] intValue], 8001);
+    AP_ASSERT_NS_EQ(d[kHTTPHost], "127.0.0.1");
+    AP_ASSERT_EQ([d[kHTTPPort] intValue], 8001);
+    AP_ASSERT_NS_EQ(d[kHTTPSHost], "127.0.0.1");
+    AP_ASSERT_EQ([d[kHTTPSPort] intValue], 8001);
     AP_ASSERT_NS_EQ(d[KEY(kCFProxyUsernameKey)], "user");
     AP_ASSERT_NS_EQ(d[KEY(kCFProxyPasswordKey)], "secret");
 }
@@ -47,7 +57,7 @@ AP_TEST(http_dictionary_with_auth) {
 AP_TEST(http_dictionary_without_auth_has_no_credentials) {
     NSDictionary *d = dict(YES, @"http://127.0.0.1");
     AP_ASSERT(d != nil);
-    AP_ASSERT_EQ([d[KEY(kCFStreamPropertyHTTPProxyPort)] intValue], 80);
+    AP_ASSERT_EQ([d[kHTTPPort] intValue], 80);
     AP_ASSERT(d[KEY(kCFProxyUsernameKey)] == nil);
     AP_ASSERT(d[KEY(kCFProxyPasswordKey)] == nil);
 }

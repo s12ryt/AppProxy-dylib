@@ -1,4 +1,4 @@
-// APHooSocket.m — BSD socket 層攔截實作
+// APHookSocket.m — BSD socket 層攔截實作
 // 功能：
 //   +setCurrentConfig: / +setCurrentBundleID:   設定來源（執行緒安全）
 //   +install                                    fishhook rebind connect / getaddrinfo（冪等）
@@ -10,7 +10,7 @@
 static APConfig *sConfig;
 static NSString *sBundleID;
 
-@implementation APHooSocket
+@implementation APHookSocket
 
 + (void)setCurrentConfig:(APConfig *)config { sConfig = config; }
 

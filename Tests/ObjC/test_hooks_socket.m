@@ -1,4 +1,4 @@
-// test_hooks_socket.m — APHooSocket 攔截測試（R5）
+// test_hooks_socket.m — APHookSocket 攔截測試（R5）
 // 案例：SOCKS5 轉送 / HTTP CONNECT 轉送 / SOCKS5 帳密 / bypass 直連 / 未啟用直連 / AF_UNIX 放行 /
 //      代理端點不重複轉送 / fake-IP 模式 getaddrinfo 回 fake 並以網域交握 / local 模式不改寫解析 /
 //      代理無法連線時回 -1 並保留 errno
