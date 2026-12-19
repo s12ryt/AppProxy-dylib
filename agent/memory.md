@@ -9,3 +9,5 @@
 | 2026-12-19 | 修正：build.sh 工作目錄、mock_server.c 缺 stdio.h、uint8_t 比較警告、too_long 測試長度、fishhook 重複連結 | 均已推送驗證 |
 | 2026-12-19 | R2 RED→GREEN：`Sources/Core/APNetIO.{h,c}`、`APSocks5.{h,c}`、`APHTTPConnect.{h,c}`、`Tests/Core/test_socks5.c`、`test_http_connect.c`；mock 新增 force_rep/force_status/after_ok/raw_request | CI run 50411774620 全綠 |
 | 2026-12-19 | `Tests/run_core.sh` 改 `-std=gnu11`（getaddrinfo 需 POSIX.1-2008）；修正 APHTTPConnect snprintf 下溢、缺 stdbool.h | 已推送驗證 |
+| 2026-12-19 | R3 RED→GREEN：`Sources/Core/APFakeIP.{h,c}`（FNV-1a 雜湊、線性探測、198.18.0.1 起、mutex）、`APRule.{h,c}`（精確/*.後置萬用/IPv4 CIDR）、`Tests/Core/test_fakeip.c`、`test_rule.c` | CI run 50412697239 全綠（核心 40 案例） |
+| 2026-12-19 | R4 RED→GREEN：`Sources/ObjC/APConfig.{h,m}`、`Tests/ObjC/test_config.m`；`Tests/ap_test.h` 新增 `AP_ASSERT_NS_EQ` | CI run 50413791913 全綠（ObjC 10 案例） |

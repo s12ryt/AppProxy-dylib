@@ -1,0 +1,108 @@
+// test_hooks_urlsession.m — APHooURLSession 測試（R5）
+// 案例：SOCKS5 字典 / HTTP 字典含帳密 / HTTP 無帳密 / 未啟用或壞網址回 nil / bundle 模式 direct 回 nil
+//      swizzle 後 default 與 ephemeral 含代理 / 未啟用或無設定時不注入
+#import <CFNetwork/CFNetwork.h>
+#import <Foundation/Foundation.h>
+
+#import "APConfig.h"
+#import "APHookURLSession.h"
+#include "ap_test.h"
+
+#define KEY(cf) (__bridge NSString *)(cf)
+
+static APConfig *cfg(BOOL enabled, NSString *url) {
+    APConfig *c = [APConfig new];
+    c.enabled = enabled;
+    c.proxyURL = url;
+    return c;
+}
+
+static NSDictionary *dict(BOOL enabled, NSString *url) {
+    return [APHookURLSession proxyDictionaryForConfig:cfg(enabled, url)];
+}
+
+AP_TEST(socks5_dictionary) {
+    NSDictionary *d = dict(YES, @"socks5://u:p@127.0.0.1:1080");
+    AP_ASSERT(d != nil);
+    AP_ASSERT([d[KEY(kCFProxyTypeKey)] isEqualToString:(__bridge NSString *)kCFProxyTypeSOCKS]);
+    AP_ASSERT_NS_EQ(d[KEY(kCFStreamPropertySOCKSProxyHost)], "127.0.0.1");
+    AP_ASSERT_EQ([d[KEY(kCFStreamPropertySOCKSProxyPort)] intValue], 1080);
+    AP_ASSERT([d[KEY(kCFStreamPropertySOCKSVersion)] isEqualToString:(__bridge NSString *)kCFStreamSocketSOCKSVersion5]);
+    AP_ASSERT_NS_EQ(d[KEY(kCFStreamPropertySOCKSUser)], "u");
+    AP_ASSERT_NS_EQ(d[KEY(kCFStreamPropertySOCKSPassword)], "p");
+}
+
+AP_TEST(http_dictionary_with_auth) {
+    NSDictionary *d = dict(YES, @"http://user:secret@127.0.0.1:8001");
+    AP_ASSERT(d != nil);
+    AP_ASSERT([d[KEY(kCFProxyTypeKey)] isEqualToString:(__bridge NSString *)kCFProxyTypeHTTP]);
+    AP_ASSERT_NS_EQ(d[KEY(kCFStreamPropertyHTTPProxyHost)], "127.0.0.1");
+    AP_ASSERT_EQ([d[KEY(kCFStreamPropertyHTTPProxyPort)] intValue], 8001);
+    AP_ASSERT_NS_EQ(d[KEY(kCFStreamPropertyHTTPSProxyHost)], "127.0.0.1");
+    AP_ASSERT_EQ([d[KEY(kCFStreamPropertyHTTPSProxyPort)] intValue], 8001);
+    AP_ASSERT_NS_EQ(d[KEY(kCFProxyUsernameKey)], "user");
+    AP_ASSERT_NS_EQ(d[KEY(kCFProxyPasswordKey)], "secret");
+}
+
+AP_TEST(http_dictionary_without_auth_has_no_credentials) {
+    NSDictionary *d = dict(YES, @"http://127.0.0.1");
+    AP_ASSERT(d != nil);
+    AP_ASSERT_EQ([d[KEY(kCFStreamPropertyHTTPProxyPort)] intValue], 80);
+    AP_ASSERT(d[KEY(kCFProxyUsernameKey)] == nil);
+    AP_ASSERT(d[KEY(kCFProxyPasswordKey)] == nil);
+}
+
+AP_TEST(disabled_or_bad_url_yields_nil) {
+    AP_ASSERT(dict(NO, @"socks5://127.0.0.1:1080") == nil);
+    AP_ASSERT(dict(YES, @"") == nil);
+    AP_ASSERT(dict(YES, @"ftp://127.0.0.1:21") == nil);
+    AP_ASSERT([APHookURLSession proxyDictionaryForConfig:nil] == nil);
+}
+
+AP_TEST(bundle_mode_direct_yields_nil) {
+    APConfig *c = cfg(YES, @"socks5://127.0.0.1:1080");
+    c.apps = @{@"direct.app" : APModeDirect, @"proxy.app" : APModeProxy};
+    [APHookURLSession setCurrentBundleID:@"direct.app"];
+    AP_ASSERT([APHookURLSession proxyDictionaryForConfig:c] == nil);
+    [APHookURLSession setCurrentBundleID:@"proxy.app"];
+    AP_ASSERT([APHookURLSession proxyDictionaryForConfig:c] != nil);
+    [APHookURLSession setCurrentBundleID:nil];
+}
+
+AP_TEST(install_injects_into_default_configuration) {
+    [APHookURLSession setCurrentConfig:cfg(YES, @"socks5://127.0.0.1:1080")];
+    [APHookURLSession install];
+    NSDictionary *d = [NSURLSessionConfiguration defaultSessionConfiguration].connectionProxyDictionary;
+    AP_ASSERT(d != nil);
+    AP_ASSERT_NS_EQ(d[KEY(kCFStreamPropertySOCKSProxyHost)], "127.0.0.1");
+    AP_ASSERT_EQ([d[KEY(kCFStreamPropertySOCKSProxyPort)] intValue], 1080);
+}
+
+AP_TEST(install_injects_into_ephemeral_configuration) {
+    [APHookURLSession install];
+    NSDictionary *d = [NSURLSessionConfiguration ephemeralSessionConfiguration].connectionProxyDictionary;
+    AP_ASSERT(d != nil);
+    AP_ASSERT_NS_EQ(d[KEY(kCFStreamPropertySOCKSProxyHost)], "127.0.0.1");
+}
+
+AP_TEST(install_respects_disabled_and_nil_config) {
+    [APHookURLSession install];
+    [APHookURLSession setCurrentConfig:cfg(NO, @"socks5://127.0.0.1:1080")];
+    NSDictionary *d = [NSURLSessionConfiguration defaultSessionConfiguration].connectionProxyDictionary;
+    AP_ASSERT(d == nil || d[KEY(kCFStreamPropertySOCKSProxyHost)] == nil);
+    [APHookURLSession setCurrentConfig:nil];
+    d = [NSURLSessionConfiguration defaultSessionConfiguration].connectionProxyDictionary;
+    AP_ASSERT(d == nil || d[KEY(kCFStreamPropertySOCKSProxyHost)] == nil);
+}
+
+int main(void) {
+    AP_RUN(socks5_dictionary);
+    AP_RUN(http_dictionary_with_auth);
+    AP_RUN(http_dictionary_without_auth_has_no_credentials);
+    AP_RUN(disabled_or_bad_url_yields_nil);
+    AP_RUN(bundle_mode_direct_yields_nil);
+    AP_RUN(install_injects_into_default_configuration);
+    AP_RUN(install_injects_into_ephemeral_configuration);
+    AP_RUN(install_respects_disabled_and_nil_config);
+    AP_SUMMARY();
+}
