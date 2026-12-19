@@ -4,7 +4,7 @@
 //   +install                             fishhook rebind connect / getaddrinfo（dispatch_once，冪等）
 //   ap_getaddrinfo                       remote DNS：網域 → fake-IP；IP 字串、UDP、非代理流量交原函式
 //   ap_relay_connect                     連代理並交握；成功後以 dup2 讓呼叫者的 fd 接上隧道，失敗回 errno
-//   ap_connect                           connect 攔截入口：AF_INET 以外、不需代理或連到代理本身者原樣放行
+//   ap_connect                           connect 攔截入口：AF_INET 以外、非 TCP、不需代理或連到代理本身者原樣放行
 #import "APHookSocket.h"
 
 #import "APConfig.h"
@@ -90,6 +90,9 @@ static int ap_connect(int fd, const struct sockaddr *addr, socklen_t len) {
     uint32_t ip;
     uint16_t port;
     if (tInHook || !cfg.enabled || !ap_ipv4_target(addr, len, &ip, &port)) return orig_connect(fd, addr, len);
+    int type = 0;
+    socklen_t tl = sizeof type;
+    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) == 0 && type != SOCK_STREAM) return orig_connect(fd, addr, len); // 隧道只承載 TCP
     ap_proxy_url u;
     if (![cfg proxyURLParsed:&u]) return orig_connect(fd, addr, len);
 
