@@ -1,12 +1,13 @@
-// APUIEntry.m — LC 主行程 UI 入口（強定義，覆蓋 APEntry.m 的弱定義 APEntryInstallUI）
+// APUIEntry.m — LC 主行程 UI 入口（自帶 constructor，非 guest 行程才裝）
 // 功能：
-//   1. APEntryInstallUI                  監聽啟動 / Scene 啟用通知，冪等確保浮動按鈕在 key window 上
+//   1. ap_ui_constructor / ap_install_ui  非 guest 行程：監聽啟動 / 啟用通知並定時重試，冪等確保浮動按鈕在 key window 上
 //   2. ap_key_window / ap_find_button    取前景 key window；依 tag 尋找既有浮鈕
 //   3. APFloatingButton                  44pt 圓鈕：可拖曳（夾在 safe area 內、位置存 NSUserDefaults）、點擊開設定頁
 //   4. ap_present_settings               從最頂層 VC present 設定導覽控制器（已開啟則略過）
 #import <UIKit/UIKit.h>
 #import "APConfig.h"
 #import "APEntry.h"
+#import "APLog.h"
 #import "APSettingsViewController.h"
 
 static const NSInteger kAPButtonTag = 0x4150;
@@ -117,22 +118,34 @@ static CGPoint ap_default_center(CGRect bounds, UIEdgeInsets safe) {
 static void ap_ensure_button(void) {
     if (ap_find_button()) return;
     UIWindow *window = ap_key_window();
-    if (!window) return;
+    if (!window) {
+        APLog(@"ui: no key window yet");
+        return;
+    }
     APFloatingButton *button = [[APFloatingButton alloc] init];
     [window addSubview:button];
     NSString *saved = [[NSUserDefaults standardUserDefaults] stringForKey:kAPButtonPosKey];
     CGPoint center = saved ? CGPointFromString(saved) : ap_default_center(window.bounds, window.safeAreaInsets);
     button.center = ap_clamp_center(center, window.bounds, window.safeAreaInsets);
+    APLog(@"ui: floating button added frame=%@", NSStringFromCGRect(button.frame));
 }
 
-void APEntryInstallUI(void) {
-    if (!NSClassFromString(@"UIApplication")) return;
-    void (^ensure)(NSNotification *) = ^(NSNotification *note) {
+static void ap_install_ui(void) {
+    APLog(@"ui: LC host process, waiting for window");
+    void (^ensure)(void) = ^{ dispatch_async(dispatch_get_main_queue(), ^{ ap_ensure_button(); }); };
+    void (^onNote)(NSNotification *) = ^(NSNotification *note) {
         (void)note;
-        dispatch_async(dispatch_get_main_queue(), ^{ ap_ensure_button(); });
+        ensure();
     };
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    [center addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:ensure];
-    [center addObserverForName:UISceneDidActivateNotification object:nil queue:nil usingBlock:ensure];
-    dispatch_async(dispatch_get_main_queue(), ^{ ap_ensure_button(); });
+    [center addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:onNote];
+    [center addObserverForName:UISceneDidActivateNotification object:nil queue:nil usingBlock:onNote];
+    [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:onNote];
+    ensure(); // constructor 早於 UIKit 啟動，通知未發也定時重試
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ensure);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ensure);
+}
+
+__attribute__((constructor)) static void ap_ui_constructor(void) {
+    if (NSClassFromString(@"UIApplication") && !APEntryIsGuestProcess()) ap_install_ui();
 }

@@ -3,13 +3,13 @@
 //   APEntryIsGuestProcess        有 CFFIXED_USER_HOME 即 LC guest app 行程
 //   APEntryLoadConfigAtPath:     設定檔存在才載入，否則回 nil
 //   APEntryInstallConfig         套用設定並安裝 URLSession / socket 攔截
-//   APEntryStart                 constructor 進入點：guest 裝攔截、LC 行程裝 UI
-//   APEntryInstallUI             弱定義（空），iOS UI 層的強定義會覆蓋
+//   APEntryStart                 constructor 進入點：guest 載設定裝攔截，每步寫診斷 log；非 guest 不做事
 #import "APEntry.h"
 
 #import "APConfig.h"
 #import "APHookSocket.h"
 #import "APHookURLSession.h"
+#import "APLog.h"
 
 #include <stdlib.h>
 
@@ -23,6 +23,7 @@ APConfig *APEntryLoadConfigAtPath(NSString *path) {
 
 void APEntryInstallConfig(APConfig *config) {
     NSString *bundleID = NSBundle.mainBundle.bundleIdentifier;
+    APLog(@"hooks: bundle=%@ enabled=%d proxy=%@ dns=%@", bundleID, config.enabled, config.proxyURL, config.dnsMode);
     [APHookURLSession setCurrentConfig:config];
     [APHookURLSession setCurrentBundleID:bundleID];
     [APHookSocket setCurrentConfig:config];
@@ -32,11 +33,11 @@ void APEntryInstallConfig(APConfig *config) {
 }
 
 void APEntryStart(void) {
-    if (APEntryIsGuestProcess()) {
-        APEntryInstallConfig(APEntryLoadConfigAtPath([APConfig configPathBesideImage]));
-    } else {
-        APEntryInstallUI();
-    }
+    BOOL guest = APEntryIsGuestProcess();
+    NSString *path = [APConfig configPathBesideImage];
+    APLog(@"loaded: bundle=%@ guest=%d config=%@", NSBundle.mainBundle.bundleIdentifier, guest, path);
+    if (!guest) return;
+    APConfig *config = APEntryLoadConfigAtPath(path);
+    APLog(@"config %@: %@", config ? @"loaded" : @"missing, pass-through", path);
+    APEntryInstallConfig(config);
 }
-
-__attribute__((weak)) void APEntryInstallUI(void) {}

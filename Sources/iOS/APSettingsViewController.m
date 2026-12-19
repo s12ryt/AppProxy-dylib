@@ -11,6 +11,7 @@
 #import "APAppList.h"
 #import "APBypassEditorViewController.h"
 #import "APConfig.h"
+#import "APLog.h"
 
 typedef NS_ENUM(NSInteger, APSettingsRow) { APRowEnabled, APRowProxyURL, APRowDNS, APRowDefaultMode, APRowBypass };
 
@@ -72,6 +73,7 @@ static NSArray<NSString *> *APAppDirectories(void) {
 
 - (void)ap_save {
     NSString *path = [APConfig configPathBesideImage];
+    APLog(@"settings: save enabled=%d proxy=%@ dns=%@ apps=%lu → %@", self.config.enabled, self.config.proxyURL, self.config.dnsMode, (unsigned long)self.config.apps.count, path);
     if ([self.config saveToPath:path]) {
         [self dismissViewControllerAnimated:YES completion:nil];
         return;
