@@ -6,7 +6,7 @@
 
 ## 功能
 
-- **兩層攔截**：swizzle `NSURLSessionConfiguration` 注入系統 proxy 設定（URLSession / CFNetwork 走代理），並以 fishhook 攔 `connect` / `getaddrinfo`（直接開 socket 的程式庫也走代理）。
+- **兩層攔截**：swizzle `NSURLSessionConfiguration` 注入系統 proxy 設定（URLSession / CFNetwork 走代理），並掛鉤 `connect` / `getaddrinfo`（行程內有 ElleKit 時透過 `MSHookFunction`，LC 會為每個 tweak 載入它；否則用 fishhook；直接開 socket 的程式庫也走代理）。
 - **per-app 模式**：每個 LC app 可設「跟隨預設 / 代理 / 直連」。
 - **代理協定**：`socks5://`、`socks5h://`、`socks://`（socks5 別名）、`http://`（HTTP CONNECT），URL 內可帶帳密：`socks5://user:pass@127.0.0.1:1080`，也接受機場分享連結的 base64 寫法：`socks://base64(user:pass)@host:port`。SOCKS5 走 RFC 1929 帳密驗證，HTTP 走 Basic。
 - **DNS 可切換**：
@@ -69,13 +69,13 @@
 
 - `config: invalid proxy URL` → scheme 或格式錯誤，必須是 `socks5://`、`socks5h://`、`socks://` 或 `http://[user:pass@]host[:port]`。
 - 操作一下 app 再看 log：`urlsession: proxy injected` 代表 URLSession 流量已掛上代理；`socket: host:port → proxy ok` 代表一條原生 socket 連線已經代理轉送（`failed rc=… errno=…` 代表代理拒絕或連不到）。
-- `hooks: ... chained=1` → 該 app 二進位使用 chained fixups，fishhook 無法重綁；該 app 的原生 socket 會繞過代理，URLSession 流量仍會走代理。`ellekit=1` 代表行程內有 ElleKit（未來可用的 hook 路徑）。
+- `hooks: socket via ellekit`（v0.2.3 起）→ 原生 socket 已透過 ElleKit 的 `MSHookFunction` 掛鉤，不受 chained fixups 影響，連 CFNetwork 自己發起的連線也會被攔。`hooks: socket via fishhook` → 退回 fishhook；若同一組 log 也有 `chained=1`，該 app 二進位使用 chained fixups，fishhook 無法重綁，原生 socket 會繞過代理，URLSession 流量仍會走代理。`ellekit=1`/`0` 只表示行程內是否載入 ElleKit。
 - 零工具快速測試：把代理 URL 的密碼故意打錯。app 仍有網路 = 流量根本沒經過代理；app 斷網 = 有經過代理。
 
 ## 已知限制
 
 - **略過清單只對 socket 層有效**。URLSession 的系統 proxy 設定沒有 per-host 排除，走 URLSession 的請求一律經過代理。
-- fishhook 只能重綁 image 內的符號引用，攔不到 shared cache 內 CFNetwork 自己呼叫的 `connect`；這是為什麼需要兩層。
+- fishhook 只能重綁 image 內的符號引用、不支援 chained fixups，也攔不到 shared cache 內 CFNetwork 自己呼叫的 `connect`；行程內有 ElleKit 時改用 `MSHookFunction` 就沒有這些限制，兩層是為 fishhook 後備保留的。
 - 只處理 IPv4 目標；IPv6 與 AF_UNIX 連線原樣放行。
 - 攔截後以 `dup2` 接管 fd，原 socket 的選項（TCP_NODELAY 等）不會帶到新 fd；non-blocking connect 會回 0 而非 `EINPROGRESS`。
 - 不支援 UDP / QUIC；fake-IP 對 UDP 查詢（`SOCK_DGRAM`）放行。

@@ -6,7 +6,7 @@ A single dylib you drop into LiveContainer's (LC) global `Tweaks` folder. Each a
 
 ## Features
 
-- **Two-layer interception**: swizzles `NSURLSessionConfiguration` to inject system proxy settings (URLSession / CFNetwork traffic goes through the proxy) and uses fishhook to hook `connect` / `getaddrinfo` (libraries that open raw sockets go through the proxy too).
+- **Two-layer interception**: swizzles `NSURLSessionConfiguration` to inject system proxy settings (URLSession / CFNetwork traffic goes through the proxy) and hooks `connect` / `getaddrinfo` through ElleKit's `MSHookFunction` when ElleKit is loaded (LC loads it for every tweak), falling back to fishhook otherwise — so libraries that open raw sockets go through the proxy too.
 - **Per-app mode**: every LC app can be set to *Follow default / Proxy / Direct*.
 - **Proxy protocols**: `socks5://`, `socks5h://`, `socks://` (alias of socks5), `http://` (HTTP CONNECT); credentials can be embedded in the URL: `socks5://user:pass@127.0.0.1:1080`, or as base64(user:pass) in the share-link style used by proxy providers: `socks://base64(user:pass)@host:port`. SOCKS5 uses RFC 1929 username/password auth, HTTP uses Basic.
 - **Switchable DNS**:
@@ -69,13 +69,13 @@ Saving writes `AppProxy.json` next to the dylib:
 
 - `config: invalid proxy URL` → wrong scheme or format; it must be `socks5://`, `socks5h://`, `socks://` or `http://[user:pass@]host[:port]`.
 - Use the app, then read the log: `urlsession: proxy injected` means URLSession-based traffic was handed the proxy; `socket: host:port → proxy ok` means a raw-socket connection was relayed through the proxy (`failed rc=… errno=…` means the proxy refused or was unreachable).
-- `hooks: ... chained=1` → the app's binary uses chained fixups, which fishhook cannot rebind; raw sockets in that app bypass the proxy while URLSession-based traffic still goes through it. `ellekit=1` means ElleKit is present in the process (a possible future hooking path).
+- `hooks: socket via ellekit` (v0.2.3+) → raw sockets are hooked through ElleKit's `MSHookFunction`, which ignores chained fixups and also catches connections CFNetwork makes itself. `hooks: socket via fishhook` → fell back to fishhook; if that line group also shows `chained=1`, the app's binary uses chained fixups, which fishhook cannot rebind, so its raw sockets bypass the proxy while URLSession-based traffic still goes through it. `ellekit=1`/`0` only reports whether ElleKit is loaded in the process.
 - Quick test without any tool: enter a wrong password in the proxy URL. If the app still has network access, its traffic is not going through the proxy; if it loses connectivity, it is.
 
 ## Known limitations
 
 - **The bypass list only applies to the socket layer.** The system proxy settings used by URLSession have no per-host exclusion, so every URLSession request goes through the proxy.
-- fishhook can only rebind symbol references inside loaded images; it cannot catch `connect` calls that CFNetwork in the shared cache makes internally. That is why two layers are needed.
+- fishhook can only rebind symbol references inside loaded images, does not support chained fixups, and cannot catch `connect` calls that CFNetwork in the shared cache makes internally. When ElleKit is present the hook goes through `MSHookFunction` instead and none of this applies; the two layers are kept for the fishhook fallback.
 - Only IPv4 targets are handled; IPv6 and AF_UNIX connections are passed through untouched.
 - After interception the fd is taken over with `dup2`, so the original socket options (TCP_NODELAY etc.) do not carry over to the new fd; a non-blocking connect returns 0 instead of `EINPROGRESS`.
 - UDP / QUIC are not supported; fake-IP is skipped for UDP lookups (`SOCK_DGRAM`).
