@@ -2,9 +2,10 @@
 // 案例：SOCKS5 轉送 / HTTP CONNECT 轉送 / SOCKS5 帳密 / bypass 直連 / 未啟用直連 / AF_UNIX 放行 /
 //      代理端點不重複轉送 / fake-IP 模式 getaddrinfo 回 fake 並以網域交握 / local 模式不改寫解析 /
 //      fake-IP 模式 UDP 查詢不改寫 / 代理無法連線時回 -1 並保留 errno / UDP socket 的 connect 原樣放行 /
-//      轉送成功與失敗都寫診斷 log
+//      轉送成功與失敗都寫診斷 log / ElleKit 可用時經 MSHookFunction 掛 connect 與 getaddrinfo（須為第一個案例）
 #import <Foundation/Foundation.h>
 
+#import <dlfcn.h>
 #import <errno.h>
 #import <netdb.h>
 #import <netinet/in.h>
@@ -16,12 +17,38 @@
 #include "APFakeIP.h"
 #include "ap_hook_util.h"
 #include "ap_test.h"
+#include "fishhook.h"
 #include "mock_server.h"
+
+static int gMSHookCalls;
+void MSHookFunction(void *symbol, void *replace, void **result) { // 模擬 ElleKit：記錄呼叫，並以 fishhook 單符號 rebind 真正掛上
+    gMSHookCalls++;
+    struct rebinding rb = {symbol == dlsym(RTLD_DEFAULT, "connect") ? "connect" : "getaddrinfo", replace, result};
+    rebind_symbols(&rb, 1);
+}
 
 static void use(APConfig *c) {
     [APHookSocket setCurrentConfig:c];
     [APHookSocket setCurrentBundleID:@"com.test.app"];
     [APHookSocket install];
+}
+
+AP_TEST(ellekit_path_hooks_via_MSHookFunction) {
+    uint16_t port;
+    int lfd = mock_server_listen(&port);
+    mock_record rec = {0};
+    pthread_t th = mock_socks5_serve(lfd, &rec);
+    use(ap_cfg(ap_socks_url(port, nil), APDNSLocal)); // 第一次 install：MSHookFunction 符號存在 → 不得走 fishhook 批次 rebind
+    AP_ASSERT_EQ(gMSHookCalls, 2);
+    int fd = ap_connect_target();
+    AP_ASSERT(fd >= 0);
+    if (fd >= 0) {
+        AP_ASSERT(ap_echo_roundtrip(fd) == 0);
+        close(fd);
+    }
+    pthread_join(th, NULL);
+    close(lfd);
+    AP_ASSERT(rec.ok);
 }
 
 AP_TEST(socks5_target_relayed_through_proxy) {
@@ -247,6 +274,7 @@ AP_TEST(failed_relay_is_logged) {
 }
 
 int main(void) {
+    AP_RUN(ellekit_path_hooks_via_MSHookFunction);
     AP_RUN(socks5_target_relayed_through_proxy);
     AP_RUN(http_target_relayed_through_proxy);
     AP_RUN(socks5_credentials_forwarded);

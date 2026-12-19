@@ -79,8 +79,8 @@ static NSArray<NSString *> *APAppDirectories(void) {
 
 - (void)ap_save {
     ap_proxy_url u;
-    if (self.config.enabled && self.config.proxyURL.length && ![self.config proxyURLParsed:&u]) {
-        [self ap_alert:@"代理伺服器 URL 格式錯誤" message:@"範例：socks5://user:pass@host:port（也接受 socks://、socks5h://、http://）"];
+    if (self.config.enabled && ![self.config proxyURLParsed:&u]) {
+        [self ap_alert:@"請填入正確的代理伺服器 URL" message:@"範例：socks5://user:pass@host:port（也接受 socks://、socks5h://、http://）"];
         return;
     }
     NSString *path = [APConfig configPathBesideImage];
