@@ -2,15 +2,18 @@
 // 功能：
 //   current_config / current_bundle_id   os_unfair_lock 保護的設定讀取（bundle ID 未設時取 mainBundle）
 //   +proxyDictionaryForConfig:            解析 proxyURL → 組 CFNetwork 代理字典（SOCKS5 或 HTTP，含帳密）
-//   ap_swizzled_configuration             工廠方法替身：依目前設定注入代理字典後回傳
+//   ap_swizzled_configuration             工廠方法替身：依目前設定注入代理字典後回傳；前 3 次注入記 log
 //   +install                              以 method_setImplementation 取代 default / ephemeral 工廠（dispatch_once）
 #import "APHookURLSession.h"
 
 #import "APConfig.h"
+#import "APLog.h"
 
 #import <objc/runtime.h>
 #import <os/lock.h>
 #import <CFNetwork/CFNetwork.h>
+
+#include <stdatomic.h>
 
 #define KEY(cf) (__bridge NSString *)(cf)
 
@@ -42,11 +45,17 @@ static NSString *current_bundle_id(void) {
 static NSURLSessionConfiguration *(*s_orig_default)(id, SEL);
 static NSURLSessionConfiguration *(*s_orig_ephemeral)(id, SEL);
 
+static _Atomic int sInjectLogs;
+
 static NSURLSessionConfiguration *ap_swizzled_configuration(id cls, SEL cmd) {
     NSURLSessionConfiguration *c = cmd == @selector(defaultSessionConfiguration) ? s_orig_default(cls, cmd)
                                                                                  : s_orig_ephemeral(cls, cmd);
-    NSDictionary *proxy = [APHookURLSession proxyDictionaryForConfig:current_config()];
-    if (proxy) c.connectionProxyDictionary = proxy;
+    APConfig *cfg = current_config();
+    NSDictionary *proxy = [APHookURLSession proxyDictionaryForConfig:cfg];
+    if (proxy) {
+        c.connectionProxyDictionary = proxy;
+        if (atomic_fetch_add(&sInjectLogs, 1) < 3) APLog(@"urlsession: proxy injected %@", cfg.proxyURL);
+    }
     return c;
 }
 

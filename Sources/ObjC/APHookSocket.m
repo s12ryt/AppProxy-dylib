@@ -3,11 +3,12 @@
 //   current_config / current_bundle_id   os_unfair_lock 保護的設定讀取（bundle ID 未設時取 mainBundle）
 //   +install                             fishhook rebind connect / getaddrinfo（dispatch_once，冪等）
 //   ap_getaddrinfo                       remote DNS：網域 → fake-IP；IP 字串、UDP、非代理流量交原函式
-//   ap_relay_connect                     連代理並交握；成功後以 dup2 讓呼叫者的 fd 接上隧道，失敗回 errno
+//   ap_relay_connect                     連代理並交握；成功後以 dup2 讓呼叫者的 fd 接上隧道，失敗回 errno；前 20 次記 log
 //   ap_connect                           connect 攔截入口：AF_INET 以外、非 TCP、不需代理或連到代理本身者原樣放行
 #import "APHookSocket.h"
 
 #import "APConfig.h"
+#import "APLog.h"
 
 #include "APFakeIP.h"
 #include "APHTTPConnect.h"
@@ -23,6 +24,7 @@
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -64,13 +66,15 @@ static int ap_ipv4_target(const struct sockaddr *sa, socklen_t len, uint32_t *ip
     return 1;
 }
 
+static _Atomic int sRelayLogs;
+
 static int ap_relay_connect(int fd, const ap_proxy_url *u, const char *host, uint16_t port) {
     tInHook = 1;
-    int pfd = ap_io_connect(u->host, u->port, AP_HANDSHAKE_TIMEOUT_MS), err = ECONNREFUSED;
+    int pfd = ap_io_connect(u->host, u->port, AP_HANDSHAKE_TIMEOUT_MS), rc = -1, err = ECONNREFUSED;
     if (pfd >= 0) {
-        int rc = u->scheme == AP_PROXY_SOCKS5
-                     ? ap_socks5_handshake(pfd, host, port, u->user, u->pass, AP_HANDSHAKE_TIMEOUT_MS)
-                     : ap_http_connect(pfd, host, port, u->user, u->pass, AP_HANDSHAKE_TIMEOUT_MS);
+        rc = u->scheme == AP_PROXY_SOCKS5
+                 ? ap_socks5_handshake(pfd, host, port, u->user, u->pass, AP_HANDSHAKE_TIMEOUT_MS)
+                 : ap_http_connect(pfd, host, port, u->user, u->pass, AP_HANDSHAKE_TIMEOUT_MS);
         if (rc == 0) {
             int flags = fcntl(fd, F_GETFL, 0);
             err = dup2(pfd, fd) < 0 ? EBADF : 0; // 呼叫者的 fd 改指向代理隧道
@@ -79,8 +83,14 @@ static int ap_relay_connect(int fd, const ap_proxy_url *u, const char *host, uin
             err = EACCES;
         }
         close(pfd);
+    } else {
+        err = errno ? errno : ETIMEDOUT; // 連不到代理：保留真實原因（稍後的 log I/O 會覆蓋 errno）
     }
     tInHook = 0;
+    if (atomic_fetch_add(&sRelayLogs, 1) < 20) { // 限量：避免洗版
+        if (rc == 0) APLog(@"socket: %s:%u → proxy ok", host, (unsigned)port);
+        else APLog(@"socket: %s:%u → proxy failed rc=%d errno=%d", host, (unsigned)port, rc, err);
+    }
     errno = err;
     return err ? -1 : 0;
 }
