@@ -1,7 +1,8 @@
 // test_hooks_socket.m — APHookSocket 攔截測試（R5/R6）
 // 案例：SOCKS5 轉送 / HTTP CONNECT 轉送 / SOCKS5 帳密 / bypass 直連 / 未啟用直連 / AF_UNIX 放行 /
 //      代理端點不重複轉送 / fake-IP 模式 getaddrinfo 回 fake 並以網域交握 / local 模式不改寫解析 /
-//      fake-IP 模式 UDP 查詢不改寫 / 代理無法連線時回 -1 並保留 errno / UDP socket 的 connect 原樣放行
+//      fake-IP 模式 UDP 查詢不改寫 / 代理無法連線時回 -1 並保留 errno / UDP socket 的 connect 原樣放行 /
+//      轉送成功與失敗都寫診斷 log
 #import <Foundation/Foundation.h>
 
 #import <errno.h>
@@ -212,6 +213,39 @@ AP_TEST(udp_socket_connect_passes_through) {
     close(fd);
 }
 
+AP_TEST(relay_is_logged) {
+    ap_log_begin();
+    uint16_t port;
+    int lfd = mock_server_listen(&port);
+    mock_record rec = {0};
+    pthread_t th = mock_socks5_serve(lfd, &rec);
+    use(ap_cfg(ap_socks_url(port, nil), APDNSLocal));
+    int fd = ap_connect_target();
+    if (fd >= 0) close(fd);
+    pthread_join(th, NULL);
+    close(lfd);
+    NSString *log = ap_log_end();
+    AP_ASSERT([log containsString:@"socket: 127.0.0.1:45678"]);
+    AP_ASSERT([log containsString:@"ok"]);
+}
+
+AP_TEST(failed_relay_is_logged) {
+    ap_log_begin();
+    struct sockaddr_in a = {.sin_len = sizeof a, .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    socklen_t al = sizeof a;
+    int probe = socket(AF_INET, SOCK_STREAM, 0);
+    AP_ASSERT(bind(probe, (struct sockaddr *)&a, sizeof a) == 0);
+    getsockname(probe, (struct sockaddr *)&a, &al);
+    close(probe);
+    use(ap_cfg(ap_socks_url(ntohs(a.sin_port), nil), APDNSLocal));
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    ap_connect_ipv4(fd, "127.0.0.1", kAPTargetPort);
+    close(fd);
+    NSString *log = ap_log_end();
+    AP_ASSERT([log containsString:@"socket: 127.0.0.1:45678"]);
+    AP_ASSERT([log containsString:@"failed"]);
+}
+
 int main(void) {
     AP_RUN(socks5_target_relayed_through_proxy);
     AP_RUN(http_target_relayed_through_proxy);
@@ -225,5 +259,7 @@ int main(void) {
     AP_RUN(fakeip_mode_leaves_udp_lookup_alone);
     AP_RUN(unreachable_proxy_fails_with_errno);
     AP_RUN(udp_socket_connect_passes_through);
+    AP_RUN(relay_is_logged);
+    AP_RUN(failed_relay_is_logged);
     AP_SUMMARY();
 }

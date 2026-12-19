@@ -6,7 +6,7 @@
 AP_TEST(decode_roundtrip) {
     char enc[64], dec[64];
     AP_ASSERT_EQ(ap_base64_encode("user:pass", enc, sizeof enc), 0);
-    AP_ASSERT_EQ(ap_base64_decode(enc, dec, sizeof dec), 10);
+    AP_ASSERT_EQ(ap_base64_decode(enc, dec, sizeof dec), 9); // "user:pass" 為 9 bytes
     AP_ASSERT_STR_EQ(dec, "user:pass");
 }
 

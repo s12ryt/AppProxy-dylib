@@ -1,11 +1,12 @@
 // test_hooks_urlsession.m — APHookURLSession 測試（R5）
 // 案例：SOCKS5 字典 / HTTP 字典含帳密 / HTTP 無帳密 / 未啟用或壞網址回 nil / bundle 模式 direct 回 nil
-//      swizzle 後 default 與 ephemeral 含代理 / 未啟用或無設定時不注入
+//      swizzle 後 default 與 ephemeral 含代理 / 未啟用或無設定時不注入 / 注入時寫診斷 log
 #import <CFNetwork/CFNetwork.h>
 #import <Foundation/Foundation.h>
 
 #import "APConfig.h"
 #import "APHookURLSession.h"
+#include "ap_hook_util.h"
 #include "ap_test.h"
 
 #define KEY(cf) (__bridge NSString *)(cf)
@@ -108,6 +109,15 @@ AP_TEST(install_respects_disabled_and_nil_config) {
     AP_ASSERT(d == nil || d[KEY(kCFStreamPropertySOCKSProxyHost)] == nil);
 }
 
+AP_TEST(injection_is_logged) {
+    ap_log_begin();
+    [APHookURLSession setCurrentConfig:cfg(YES, @"socks5://127.0.0.1:1080")];
+    (void)[NSURLSessionConfiguration defaultSessionConfiguration];
+    NSString *log = ap_log_end();
+    AP_ASSERT([log containsString:@"urlsession:"]);
+    [APHookURLSession setCurrentConfig:nil];
+}
+
 int main(void) {
     init_http_keys();
     AP_RUN(socks5_dictionary);
@@ -118,5 +128,6 @@ int main(void) {
     AP_RUN(install_injects_into_default_configuration);
     AP_RUN(install_injects_into_ephemeral_configuration);
     AP_RUN(install_respects_disabled_and_nil_config);
+    AP_RUN(injection_is_logged);
     AP_SUMMARY();
 }

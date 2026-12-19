@@ -2,7 +2,7 @@
 // 案例：guest 判定依 CFFIXED_USER_HOME / 缺檔回 nil / 解析 JSON 欄位 / nil 設定時 URLSession 不注入且 socket 直連 /
 //      套用設定後 URLSession 含代理字典且 connect 經 mock SOCKS5 轉送 / 非 guest 行程啟動時不載入 dylib 旁的設定 /
 //      CFFIXED_USER_HOME 等於 LC_HOME_PATH 視為 LC 主行程而非 guest / 啟動時 log 記錄環境變數供診斷 /
-//      套用設定時代理 URL 無效會在 log 標示
+//      套用設定時代理 URL 無效會在 log 標示 / 套用設定的 log 含 fixup 模式與 ElleKit 可用性
 #import <CFNetwork/CFNetwork.h>
 #import <Foundation/Foundation.h>
 
@@ -133,6 +133,15 @@ AP_TEST(install_flags_invalid_proxy_url) {
     [[NSFileManager defaultManager] removeItemAtPath:log error:nil];
 }
 
+AP_TEST(install_logs_environment) {
+    ap_log_begin();
+    APEntryInstallConfig(ap_cfg(@"socks5://127.0.0.1:1", APDNSLocal));
+    NSString *log = ap_log_end();
+    AP_ASSERT([log containsString:@"chained="]);
+    AP_ASSERT([log containsString:@"ellekit="]);
+    APEntryInstallConfig([[APConfig alloc] init]); // 還原為未啟用，避免影響後續案例
+}
+
 int main(void) {
     AP_RUN(guest_detection_follows_env);
     AP_RUN(guest_detection_uses_lc_home);
@@ -143,5 +152,6 @@ int main(void) {
     AP_RUN(start_without_guest_env_installs_nothing);
     AP_RUN(start_logs_environment);
     AP_RUN(install_flags_invalid_proxy_url);
+    AP_RUN(install_logs_environment);
     AP_SUMMARY();
 }

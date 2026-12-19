@@ -7,6 +7,7 @@
 //   ap_connect_target()                        建 socket 並連 127.0.0.1:kAPTargetPort，成功回 fd
 //   ap_echo_roundtrip(fd)                      送 "ping" 並驗證原樣回應
 //   ap_connect_listener_directly(port, ok)     直連監聽埠並斷言結果，證明流量未經代理
+//   ap_log_begin() / ap_log_end()            將診斷 log 導到暫存檔，結束時取回內容並還原路徑
 //   AP_UTIL                                    static + unused：各測試只用到部分 helper
 #pragma once
 
@@ -20,6 +21,7 @@
 #include <string.h>
 
 #import "APConfig.h"
+#import "APLog.h"
 #include "ap_test.h"
 
 #define AP_UTIL static __attribute__((unused))
@@ -67,4 +69,17 @@ AP_UTIL void ap_connect_listener_directly(uint16_t port, int expect_ok) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     AP_ASSERT_EQ(ap_connect_ipv4(fd, "127.0.0.1", port) == 0, expect_ok);
     close(fd);
+}
+
+AP_UTIL NSString *ap_log_begin(void) {
+    NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"ap_hook_test.log"];
+    APLogSetPath(path);
+    [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+    return path;
+}
+
+AP_UTIL NSString *ap_log_end(void) {
+    NSString *text = [NSString stringWithContentsOfFile:APLogPath() encoding:NSUTF8StringEncoding error:nil];
+    APLogSetPath(nil);
+    return text ?: @""; 
 }
