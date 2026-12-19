@@ -17,4 +17,4 @@
 - [x] R5 APHookURLSession + APHookSocket 端到端（CI run 50419521967 全綠；mock accept 逾時修復）
 - [x] R6 入口角色判定（CFFIXED_USER_HOME）+ getaddrinfo UDP 放行修正（CI run 50421741305 全綠）
 - [x] R7 iOS UI 浮鈕 + 設定頁（可測層 `APAppList` + `bypassText` run 50423423743；iOS 薄殼 run 50425369414 全綠）
-- [ ] R8 建置驗證 + README + 代碼審視
+- [x] R8 建置驗證 + README + 代碼審視（README af75108 run 50425833712；審視發現 UDP socket connect 被接管 → RED 5b368c8 run 50426064402 → GREEN a03f91a run 50426418103 全綠 ObjC 42）
