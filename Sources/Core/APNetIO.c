@@ -114,10 +114,34 @@ int ap_base64_encode(const char *in, char *out, size_t out_size) {
     return 0;
 }
 
+static int b64_val(char c) {
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    if (c == '+' || c == '-') return 62;
+    if (c == '/' || c == '_') return 63;
+    return -1;
+}
+
 int ap_base64_decode(const char *in, char *out, size_t out_size) {
-    (void)in;
-    (void)out;
-    (void)out_size;
-    return -1; // stub（R13 RED）
+    size_t len = in ? strlen(in) : 0;
+    while (len && in[len - 1] == '=') len--;
+    if (!out || len % 4 == 1) return -1;
+    size_t n = len / 4 * 3 + (len % 4 ? len % 4 - 1 : 0);
+    if (n + 1 > out_size) return -1;
+    uint32_t v = 0;
+    int bits = 0;
+    size_t o = 0;
+    for (size_t i = 0; i < len; i++) {
+        int d = b64_val(in[i]);
+        if (d < 0) return -1;
+        v = v << 6 | (uint32_t)d;
+        if ((bits += 6) >= 8) {
+            bits -= 8;
+            out[o++] = (char)((v >> bits) & 0xff);
+        }
+    }
+    out[o] = 0;
+    return (int)o;
 }
 

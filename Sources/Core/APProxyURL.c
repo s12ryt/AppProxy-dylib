@@ -1,12 +1,14 @@
 // APProxyURL.c — 代理 URL 解析實作
 // 功能：
-//   kSchemes              支援的 scheme 表（http / socks5 / socks5h）與預設埠
+//   kSchemes              支援的 scheme 表（http / socks5 / socks5h / socks 別名）與預設埠
 //   hex_val               十六進位字元轉值
 //   percent_decode        原地 percent-decode；格式壞掉回 -1
+//   try_base64_userinfo   無密碼的 userinfo 若是 base64(user:pass)（機場分享連結格式）則原地解開；回 1 表示已解開
 //   ap_proxy_url_parse    解析流程：scheme → authority（帳密@host[:port]）→ 埠
 //   ap_url_strerror       錯誤碼轉字串
 #include "APProxyURL.h"
 
+#include "APNetIO.h"
 #include <string.h>
 
 typedef struct {
@@ -20,6 +22,7 @@ static const scheme_info kSchemes[] = {
     {"http://", AP_PROXY_HTTP, 80, 0},
     {"socks5://", AP_PROXY_SOCKS5, 1080, 0},
     {"socks5h://", AP_PROXY_SOCKS5, 1080, 1},
+    {"socks://", AP_PROXY_SOCKS5, 1080, 0},
 };
 
 static int hex_val(char c) {
@@ -44,6 +47,18 @@ static int percent_decode(char *s, size_t len) {
     }
     s[o] = 0;
     return 0;
+}
+
+static int try_base64_userinfo(char *auth) {
+    char decoded[AP_URL_CRED_MAX * 2];
+    if (ap_base64_decode(auth, decoded, sizeof decoded) <= 0) return 0;
+    char *split = strchr(decoded, ':');
+    if (!split || !split[1] || decoded == split) return 0; // 必須是 user:pass
+    for (const unsigned char *p = (const unsigned char *)decoded; *p; p++) {
+        if (*p <= ' ' || *p > 0x7e) return 0; // 非可列印 ASCII：不是帳密
+    }
+    strcpy(auth, decoded);
+    return 1;
 }
 
 ap_url_err ap_proxy_url_parse(const char *url, ap_proxy_url *out) {
@@ -81,14 +96,14 @@ ap_url_err ap_proxy_url_parse(const char *url, ap_proxy_url *out) {
     char *at = strrchr(auth, '@');
     if (at) {
         *at = 0;
+        if (percent_decode(auth, strlen(auth)) < 0) return AP_URL_ERR_CRED;
+        if (!strchr(auth, ':')) try_base64_userinfo(auth);
         char *colon = strchr(auth, ':');
         if (colon) *colon = 0;
         if (!*auth) return AP_URL_ERR_CRED;
-        if (percent_decode(auth, strlen(auth)) < 0) return AP_URL_ERR_CRED;
         if (strlen(auth) >= AP_URL_CRED_MAX) return AP_URL_ERR_TOO_LONG;
         strcpy(out->user, auth);
         if (colon) {
-            if (percent_decode(colon + 1, strlen(colon + 1)) < 0) return AP_URL_ERR_CRED;
             if (strlen(colon + 1) >= AP_URL_CRED_MAX) return AP_URL_ERR_TOO_LONG;
             strcpy(out->pass, colon + 1);
         }
@@ -136,7 +151,7 @@ const char *ap_url_strerror(ap_url_err err) {
     switch (err) {
         case AP_URL_OK: return "OK";
         case AP_URL_ERR_SYNTAX: return "URL 語法錯誤";
-        case AP_URL_ERR_SCHEME: return "不支援的 scheme（僅 http / socks5 / socks5h）";
+        case AP_URL_ERR_SCHEME: return "不支援的 scheme（僅 http / socks5 / socks5h / socks）";
         case AP_URL_ERR_PORT: return "埠號無效";
         case AP_URL_ERR_TOO_LONG: return "URL 過長";
         case AP_URL_ERR_CRED: return "帳密格式錯誤";

@@ -5,7 +5,7 @@
 //   3. 表格資料來源                          第一區：啟用、代理 URL、DNS 解析、預設模式、略過清單；第二區：每個 App 一列顯示模式
 //   4. 控制項 target / action                switch、segmented、文字欄變更即寫回 config
 //   5. -tableView:didSelectRow:             略過清單 push 編輯器；App 列循環 跟隨預設 → 代理 → 直連
-//   6. -ap_close / -ap_save                 關閉頁面；儲存到 dylib 旁的 AppProxy.json（失敗以警示告知路徑）
+//   6. -ap_close / -ap_save / -ap_alert    關閉頁面；儲存到 dylib 旁的 AppProxy.json（啟用時先驗證代理 URL；失敗以警示告知）
 //   7. 模式 / DNS 對照                       APModeTitle、APDNSIndex、APDNSMode
 #import "APSettingsViewController.h"
 #import "APAppList.h"
@@ -71,16 +71,25 @@ static NSArray<NSString *> *APAppDirectories(void) {
     [self dismissViewControllerAnimated:YES completion:nil];
 }
 
+- (void)ap_alert:(NSString *)title message:(NSString *)message {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)ap_save {
+    ap_proxy_url u;
+    if (self.config.enabled && self.config.proxyURL.length && ![self.config proxyURLParsed:&u]) {
+        [self ap_alert:@"代理伺服器 URL 格式錯誤" message:@"範例：socks5://user:pass@host:port（也接受 socks://、socks5h://、http://）"];
+        return;
+    }
     NSString *path = [APConfig configPathBesideImage];
     APLog(@"settings: save enabled=%d proxy=%@ dns=%@ apps=%lu → %@", self.config.enabled, self.config.proxyURL, self.config.dnsMode, (unsigned long)self.config.apps.count, path);
     if ([self.config saveToPath:path]) {
         [self dismissViewControllerAnimated:YES completion:nil];
         return;
     }
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"無法寫入設定" message:path preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
-    [self presentViewController:alert animated:YES completion:nil];
+    [self ap_alert:@"無法寫入設定" message:path];
 }
 
 #pragma mark - 表格資料來源

@@ -2,7 +2,7 @@
 // 功能：
 //   APEntryIsGuestProcess        有 CFFIXED_USER_HOME 且不同於 LC_HOME_PATH 即 LC guest app 行程（LC 主行程的家目錄必等於 LC_HOME_PATH）
 //   APEntryLoadConfigAtPath:     設定檔存在才載入，否則回 nil
-//   APEntryInstallConfig         套用設定並安裝 URLSession / socket 攔截
+//   APEntryInstallConfig         套用設定並安裝 URLSession / socket 攔截；啟用但代理 URL 無效時在 log 標示
 //   APEntryStart                 constructor 進入點：記錄 bundle / 環境變數診斷 log；guest 載設定裝攔截，非 guest 不做事
 #import "APEntry.h"
 
@@ -26,6 +26,10 @@ APConfig *APEntryLoadConfigAtPath(NSString *path) {
 void APEntryInstallConfig(APConfig *config) {
     NSString *bundleID = NSBundle.mainBundle.bundleIdentifier;
     APLog(@"hooks: bundle=%@ enabled=%d proxy=%@ dns=%@", bundleID, config.enabled, config.proxyURL, config.dnsMode);
+    ap_proxy_url u;
+    if (config.enabled && ![config proxyURLParsed:&u]) {
+        APLog(@"config: invalid proxy URL (need socks5:// socks5h:// socks:// or http://user:pass@host:port)");
+    }
     [APHookURLSession setCurrentConfig:config];
     [APHookURLSession setCurrentBundleID:bundleID];
     [APHookSocket setCurrentConfig:config];

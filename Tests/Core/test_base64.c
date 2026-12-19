@@ -22,7 +22,8 @@ AP_TEST(decode_with_and_without_padding) {
 
 AP_TEST(decode_rejects_invalid) {
     char dec[32];
-    AP_ASSERT_EQ(ap_base64_decode("abc", dec, sizeof dec), -1); // 長度非 4 的倍數
+    AP_ASSERT_EQ(ap_base64_decode("abcde", dec, sizeof dec), -1); // 長度 mod 4 == 1 不可能是 base64
+    AP_ASSERT_EQ(ap_base64_decode("abc", dec, sizeof dec), 2); // 無 padding 的 3 字元合法
     AP_ASSERT_EQ(ap_base64_decode("ab*d", dec, sizeof dec), -1); // 非法字元
     AP_ASSERT_EQ(ap_base64_decode("dXNlcg==", dec, 4), -1); // 4 bytes + NUL 放不進 4
     AP_ASSERT_EQ(ap_base64_decode("", dec, sizeof dec), 0);
