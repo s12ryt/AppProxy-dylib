@@ -1,10 +1,12 @@
 // test_entry.m — APEntry 入口流程測試（R6）
 // 案例：guest 判定依 CFFIXED_USER_HOME / 缺檔回 nil / 解析 JSON 欄位 / nil 設定時 URLSession 不注入且 socket 直連 /
-//      套用設定後 URLSession 含代理字典且 connect 經 mock SOCKS5 轉送 / 非 guest 行程啟動時不載入 dylib 旁的設定
+//      套用設定後 URLSession 含代理字典且 connect 經 mock SOCKS5 轉送 / 非 guest 行程啟動時不載入 dylib 旁的設定 /
+//      CFFIXED_USER_HOME 等於 LC_HOME_PATH 視為 LC 主行程而非 guest / 啟動時 log 記錄環境變數供診斷
 #import <CFNetwork/CFNetwork.h>
 #import <Foundation/Foundation.h>
 
 #import "APEntry.h"
+#import "APLog.h"
 #include "ap_hook_util.h"
 #include "ap_test.h"
 #include "mock_server.h"
@@ -22,6 +24,17 @@ AP_TEST(guest_detection_follows_env) {
     AP_ASSERT(!APEntryIsGuestProcess());
     setenv("CFFIXED_USER_HOME", "/tmp/guest", 1);
     AP_ASSERT(APEntryIsGuestProcess());
+    unsetenv("CFFIXED_USER_HOME");
+}
+
+AP_TEST(guest_detection_uses_lc_home) {
+    setenv("CFFIXED_USER_HOME", "/tmp/lc_home", 1);
+    setenv("LC_HOME_PATH", "/tmp/lc_home", 1);
+    AP_ASSERT(!APEntryIsGuestProcess()); // LC 主行程即使帶 CFFIXED_USER_HOME 也等於自身家目錄
+    setenv("CFFIXED_USER_HOME", "/tmp/guest_container", 1);
+    AP_ASSERT(APEntryIsGuestProcess()); // guest 的家目錄必不同於 LC 的家目錄
+    unsetenv("LC_HOME_PATH");
+    AP_ASSERT(APEntryIsGuestProcess()); // 無 LC_HOME_PATH（非 LC 環境）時只看 CFFIXED_USER_HOME
     unsetenv("CFFIXED_USER_HOME");
 }
 
@@ -91,12 +104,28 @@ AP_TEST(start_without_guest_env_installs_nothing) {
     [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
 }
 
+AP_TEST(start_logs_environment) {
+    NSString *log = [NSTemporaryDirectory() stringByAppendingPathComponent:@"ap_entry_env.log"];
+    APLogSetPath(log);
+    setenv("LC_HOME_PATH", "/tmp/lc_home", 1);
+    APEntryStart(); // 非 guest：只記錄，不安裝任何攔截
+    NSString *text = [NSString stringWithContentsOfFile:log encoding:NSUTF8StringEncoding error:nil];
+    AP_ASSERT([text containsString:@"guest=0"]);
+    AP_ASSERT([text containsString:@"LC_HOME_PATH=/tmp/lc_home"]);
+    AP_ASSERT([text containsString:@"CFFIXED_USER_HOME="]);
+    unsetenv("LC_HOME_PATH");
+    APLogSetPath(nil);
+    [[NSFileManager defaultManager] removeItemAtPath:log error:nil];
+}
+
 int main(void) {
     AP_RUN(guest_detection_follows_env);
+    AP_RUN(guest_detection_uses_lc_home);
     AP_RUN(load_config_missing_file_is_nil);
     AP_RUN(load_config_parses_json);
     AP_RUN(install_nil_config_passthrough);
     AP_RUN(install_config_wires_urlsession_and_socket);
     AP_RUN(start_without_guest_env_installs_nothing);
+    AP_RUN(start_logs_environment);
     AP_SUMMARY();
 }
