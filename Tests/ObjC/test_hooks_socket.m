@@ -1,7 +1,7 @@
 // test_hooks_socket.m — APHookSocket 攔截測試（R5/R6）
 // 案例：SOCKS5 轉送 / HTTP CONNECT 轉送 / SOCKS5 帳密 / bypass 直連 / 未啟用直連 / AF_UNIX 放行 /
 //      代理端點不重複轉送 / fake-IP 模式 getaddrinfo 回 fake 並以網域交握 / local 模式不改寫解析 /
-//      fake-IP 模式 UDP 查詢不改寫 / 代理無法連線時回 -1 並保留 errno
+//      fake-IP 模式 UDP 查詢不改寫 / 代理無法連線時回 -1 並保留 errno / UDP socket 的 connect 原樣放行
 #import <Foundation/Foundation.h>
 
 #import <errno.h>
@@ -197,6 +197,21 @@ AP_TEST(unreachable_proxy_fails_with_errno) {
     close(fd);
 }
 
+AP_TEST(udp_socket_connect_passes_through) {
+    struct sockaddr_in a = {.sin_len = sizeof a, .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    socklen_t al = sizeof a;
+    int probe = socket(AF_INET, SOCK_STREAM, 0);
+    AP_ASSERT(bind(probe, (struct sockaddr *)&a, sizeof a) == 0);
+    getsockname(probe, (struct sockaddr *)&a, &al);
+    close(probe); // 代理位址故意無法連線：UDP connect 仍須成功，且不可被換成 TCP 隧道
+    use(ap_cfg(ap_socks_url(ntohs(a.sin_port), nil), APDNSLocal));
+    int fd = socket(AF_INET, SOCK_DGRAM, 0), type = 0;
+    AP_ASSERT_EQ(ap_connect_ipv4(fd, "127.0.0.1", kAPTargetPort), 0);
+    getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &al);
+    AP_ASSERT_EQ(type, SOCK_DGRAM);
+    close(fd);
+}
+
 int main(void) {
     AP_RUN(socks5_target_relayed_through_proxy);
     AP_RUN(http_target_relayed_through_proxy);
@@ -209,5 +224,6 @@ int main(void) {
     AP_RUN(local_mode_leaves_getaddrinfo_alone);
     AP_RUN(fakeip_mode_leaves_udp_lookup_alone);
     AP_RUN(unreachable_proxy_fails_with_errno);
+    AP_RUN(udp_socket_connect_passes_through);
     AP_SUMMARY();
 }
