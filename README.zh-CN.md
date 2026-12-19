@@ -1,0 +1,82 @@
+# AppProxy.dylib — LiveContainer 逐 App 代理插件
+
+[English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
+
+一个放进 LiveContainer（LC）全局 `Tweaks` 的 dylib，让 LC 内的 App 各自决定走 SOCKS5 / HTTP 代理还是直连，并在 LC 主界面提供浮动按钮设置，不需要修改 LC 本体。
+
+## 功能
+
+- **双层拦截**：swizzle `NSURLSessionConfiguration` 注入系统代理设置（URLSession / CFNetwork 走代理），并用 fishhook 拦截 `connect` / `getaddrinfo`（直接开 socket 的库也走代理）。
+- **逐 App 模式**：每个 LC App 可设「跟随默认 / 代理 / 直连」。
+- **代理协议**：`socks5://`、`socks5h://`、`http://`（HTTP CONNECT），URL 中可带账号密码：`socks5://user:pass@127.0.0.1:1080`。SOCKS5 使用 RFC 1929 账号密码验证，HTTP 使用 Basic。
+- **DNS 可切换**：
+  - `local`：本机解析，代理只会收到 IP。
+  - `fakeip`：返回 198.18.0.0/15 假 IP，连接时反查域名交给代理端解析（避免 DNS 污染 / 泄漏）。
+  - `auto`：URL 为 `socks5h://` 时远程解析，否则本机。
+- **绕过列表**：精确域名 `localhost`、通配符 `*.apple.com`（匹配所有子域）、IPv4 CIDR `10.0.0.0/8`。仅在 socket 层生效（见限制）。
+- **配置文件**：`AppProxy.json` 与 dylib 同目录，由设置页生成，也可手动编辑。
+
+## 安装
+
+1. 到 [Releases](../../releases/latest) 下载 `AppProxy.zip` 并解压，得到 `AppProxy.dylib`（iOS Safari 无法直接保存 `.dylib`，请下载 zip）。测试版可到 [Actions](../../actions) 下载最新成功 run 的 artifact `AppProxy-dylib`，或在本地运行 `gh run download -n AppProxy-dylib -R s12ryt/AppProxy-dylib`。
+2. 把 `AppProxy.dylib` 放进 LC 的 `Documents/Tweaks/`（共享容器安装的 LC 为 `LiveContainer/Tweaks/`），**放在顶层**，TweakLoader 不会递归子文件夹。
+3. LC 设置 → 最底部「版本」连点 5 下开启开发者模式 → 打开「将 Tweaks 加载到 LC 自身」（`LCLoadTweaksToSelf`）。这会让 LC 主进程也加载 `Tweaks/`，浮动按钮才会出现。
+4. 重启 LC，右下角会出现一个蓝色圆按钮（可拖动）。打开设置页，填入代理 URL、打开「启用」，点「保存」。
+5. 重新打开要代理的 App 即生效（插件在 App 启动时加载）。
+
+## 设置页
+
+| 项目 | 说明 |
+|---|---|
+| 启用 | 总开关；关闭时所有连接直接放行 |
+| 代理服务器 | `socks5://user:pass@host:port` 或 `http://host:port`，省略 port 时 http 用 80、socks5 用 1080 |
+| DNS 解析 | 本地 / Fake-IP / 自动 |
+| 默认模式 | 未单独设置的 App 走代理还是直连 |
+| 绕过列表 | 一行一条规则 |
+| 单独 App | 列出 LC 内所有 App，点一下循环切换 跟随默认 → 代理 → 直连 |
+
+保存后会在 dylib 旁生成 `AppProxy.json`：
+
+```json
+{
+  "version": 1,
+  "enabled": true,
+  "proxyURL": "socks5://user:pass@127.0.0.1:1080",
+  "dnsMode": "auto",
+  "bypass": ["*.apple.com", "10.0.0.0/8"],
+  "defaultMode": "proxy",
+  "apps": { "com.example.app": "direct" }
+}
+```
+
+`dnsMode`：`local` | `fakeip` | `auto`；`defaultMode` 与 `apps` 的值：`proxy` | `direct`（`apps` 另接受 `default`）。
+
+## 已知限制
+
+- **绕过列表只对 socket 层有效**。URLSession 的系统代理设置没有 per-host 排除，走 URLSession 的请求一律经过代理。
+- fishhook 只能重绑 image 内的符号引用，拦不到 shared cache 内 CFNetwork 自己调用的 `connect`；这就是为什么需要两层。
+- 只处理 IPv4 目标；IPv6 与 AF_UNIX 连接原样放行。
+- 拦截后以 `dup2` 接管 fd，原 socket 的选项（TCP_NODELAY 等）不会带到新 fd；non-blocking connect 会返回 0 而非 `EINPROGRESS`。
+- 不支持 UDP / QUIC；fake-IP 对 UDP 查询（`SOCK_DGRAM`）放行。
+- 开启「使用 LC bundle ID」的 App，`mainBundle.bundleIdentifier` 会是 LC 的 ID，这些 App 共用同一组 per-app 设置。
+- 配置在 App 启动时读取，修改后要重新打开 App。
+- 只在 GitHub Actions 的 macOS runner 上测试过协议与拦截逻辑，iOS 真机行为未验证。
+
+## 开发
+
+```
+Sources/Core    纯 C：URL 解析、SOCKS5 / HTTP CONNECT、Fake-IP、绕过规则
+Sources/ObjC    配置模型、fishhook / swizzle 拦截、入口角色判定
+Sources/iOS     浮动按钮、设置页（UIKit）
+Tests/Core      核心测试 + mock SOCKS5 / HTTP proxy（Linux / macOS 可运行）
+Tests/ObjC      macOS 上的端到端测试（配置、swizzle、fishhook、入口）
+build.sh        编出 arm64 iOS dylib 并 ad-hoc 签名
+```
+
+每次推送 CI 会运行 `Tests/run_core.sh`（ubuntu + macos）、`Tests/run_objc.sh`、`build.sh`，并上传 `AppProxy.dylib` artifact。推送 `v*` tag（或手动运行 Release workflow）会运行全部测试、构建并发布 `AppProxy.dylib` 到 [Releases](../../releases)。
+
+角色判定：进程有 `CFFIXED_USER_HOME` 环境变量即视为 LC guest App，挂网络拦截；没有则视为 LC 本身，只挂浮动按钮。
+
+## 许可证
+
+`Sources/ObjC/fishhook.{c,h}` 来自 [facebook/fishhook](https://github.com/facebook/fishhook)，BSD 许可证。

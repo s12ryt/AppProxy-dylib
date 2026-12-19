@@ -1,40 +1,41 @@
-# AppProxy.dylib — LiveContainer per-app 代理 tweak
+# AppProxy.dylib — per-app proxy tweak for LiveContainer
 
-一支放進 LiveContainer（LC）全域 `Tweaks` 的 dylib，讓 LC 內的 app 各自決定要走 SOCKS5 / HTTP 代理或直連，並在 LC 主畫面提供浮動按鈕設定，不需要改 LC 本體。
+[English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-## 功能
+A single dylib you drop into LiveContainer's (LC) global `Tweaks` folder. Each app inside LC can decide on its own whether to go through a SOCKS5 / HTTP proxy or connect directly, and a floating button on the LC main screen opens the settings. No modification to LC itself is needed.
 
-- **兩層攔截**：swizzle `NSURLSessionConfiguration` 注入系統 proxy 設定（URLSession / CFNetwork 走代理），並以 fishhook 攔 `connect` / `getaddrinfo`（直接開 socket 的程式庫也走代理）。
-- **per-app 模式**：每個 LC app 可設「跟隨預設 / 代理 / 直連」。
-- **代理協定**：`socks5://`、`socks5h://`、`http://`（HTTP CONNECT），URL 內可帶帳密：`socks5://user:pass@127.0.0.1:1080`。SOCKS5 走 RFC 1929 帳密驗證，HTTP 走 Basic。
-- **DNS 可切換**：
-  - `local`：本機解析，代理只收到 IP。
-  - `fakeip`：回傳 198.18.0.0/15 假 IP，連線時反查網域交給代理端解析（避免 DNS 污染／洩漏）。
-  - `auto`：URL 為 `socks5h://` 時遠端解析，否則本機。
-- **略過清單**：精確網域 `localhost`、萬用 `*.apple.com`（符合所有子網域）、IPv4 CIDR `10.0.0.0/8`。只在 socket 層套用（見限制）。
-- **設定檔**：`AppProxy.json` 與 dylib 同目錄，由設定頁產生，也可手動編輯。
+## Features
 
-## 安裝
+- **Two-layer interception**: swizzles `NSURLSessionConfiguration` to inject system proxy settings (URLSession / CFNetwork traffic goes through the proxy) and uses fishhook to hook `connect` / `getaddrinfo` (libraries that open raw sockets go through the proxy too).
+- **Per-app mode**: every LC app can be set to *Follow default / Proxy / Direct*.
+- **Proxy protocols**: `socks5://`, `socks5h://`, `http://` (HTTP CONNECT); credentials can be embedded in the URL: `socks5://user:pass@127.0.0.1:1080`. SOCKS5 uses RFC 1929 username/password auth, HTTP uses Basic.
+- **Switchable DNS**:
+  - `local`: resolve on device; the proxy only ever receives IPs.
+  - `fakeip`: hands out fake IPs from 198.18.0.0/15 and looks the domain back up at connect time, so the proxy side does the resolving (avoids DNS pollution / leaks).
+  - `auto`: remote resolution when the URL is `socks5h://`, otherwise local.
+- **Bypass list**: exact domain `localhost`, wildcard `*.apple.com` (matches all subdomains), IPv4 CIDR `10.0.0.0/8`. Socket layer only (see Limitations).
+- **Config file**: `AppProxy.json` lives next to the dylib, written by the settings screen, and can also be edited by hand.
 
-1. 到 [Releases](../../releases/latest) 下載 `AppProxy.zip` 並解壓，得到 `AppProxy.dylib`（iOS Safari 無法直接儲存 `.dylib`，請下載 zip）。測試版可到 [Actions](../../actions) 下載最新成功 run 的 artifact `AppProxy-dylib`。
-   或在本機：`gh run download -n AppProxy-dylib -R s12ryt/AppProxy-dylib`
-2. 把 `AppProxy.dylib` 放進 LC 的 `Documents/Tweaks/`（共用容器安裝的 LC為 `LiveContainer/Tweaks/`），**放在頂層**，TweakLoader 不會遞迴子資料夾。
-3. LC 設定 → 最底部「版本資訊」連點 5 下開啟開發者模式 → 打開「將 Tweaks 載入 LC 自身」（`LCLoadTweaksToSelf`）。這會讓 LC 主行程也載入 `Tweaks/`，浮動按鈕才會出現。
-4. 重啟 LC，右下會有一個藍色圓鈕（可拖曳）。點開設定頁，填入代理 URL、開啟「啟用」，按「儲存」。
-5. 重新開啟要代理的 app 即生效（tweak 在 app 啟動時載入）。
+## Install
 
-## 設定頁
+1. Download `AppProxy.zip` from [Releases](../../releases/latest) and unzip it to get `AppProxy.dylib` (iOS Safari cannot save a `.dylib` directly, so use the zip). For test builds, grab the `AppProxy-dylib` artifact of the latest successful run under [Actions](../../actions), or locally: `gh run download -n AppProxy-dylib -R s12ryt/AppProxy-dylib`.
+2. Copy `AppProxy.dylib` into LC's `Documents/Tweaks/` (`LiveContainer/Tweaks/` for shared-container installs), **at the top level** — TweakLoader does not recurse into subfolders.
+3. LC Settings → tap "Version" at the very bottom 5 times to unlock Developer Mode → turn on "Load tweaks into LC itself" (`LCLoadTweaksToSelf`). This makes the LC main process load `Tweaks/` as well, which is what makes the floating button appear.
+4. Restart LC; a blue round button appears at the bottom-right (draggable). Open it, fill in the proxy URL, turn on "Enabled", tap "Save".
+5. Relaunch the app you want to proxy — the tweak is loaded at app launch.
 
-| 項目 | 說明 |
+## Settings screen
+
+| Item | Description |
 |---|---|
-| 啟用 | 總開關；關閉時所有連線直接放行 |
-| 代理伺服器 | `socks5://user:pass@host:port` 或 `http://host:port`，port 省略時 http 用 80、socks5 用 1080 |
-| DNS 解析 | 本地 / Fake-IP / 自動 |
-| 預設模式 | 未個別設定的 app 要走代理或直連 |
-| 略過清單 | 一行一條規則 |
-| 個別 App | 列出 LC 內所有 app，點一下循環切換 跟隨預設 → 代理 → 直連 |
+| Enabled | Master switch; when off, every connection is passed through untouched |
+| Proxy server | `socks5://user:pass@host:port` or `http://host:port`; the port defaults to 80 for http and 1080 for socks5 |
+| DNS resolution | Local / Fake-IP / Auto |
+| Default mode | Proxy or Direct for apps without an individual setting |
+| Bypass list | One rule per line |
+| Apps | Lists every app in LC; tap to cycle Follow default → Proxy → Direct |
 
-儲存後會在 dylib 旁產生 `AppProxy.json`：
+Saving writes `AppProxy.json` next to the dylib:
 
 ```json
 {
@@ -48,34 +49,34 @@
 }
 ```
 
-`dnsMode`：`local` | `fakeip` | `auto`；`defaultMode` 與 `apps` 的值：`proxy` | `direct`（`apps` 另接受 `default`）。
+`dnsMode`: `local` | `fakeip` | `auto`; `defaultMode` and `apps` values: `proxy` | `direct` (`apps` also accepts `default`).
 
-## 已知限制
+## Known limitations
 
-- **略過清單只對 socket 層有效**。URLSession 的系統 proxy 設定沒有 per-host 排除，走 URLSession 的請求一律經過代理。
-- fishhook 只能重綁 image 內的符號引用，攔不到 shared cache 內 CFNetwork 自己呼叫的 `connect`；這是為什麼需要兩層。
-- 只處理 IPv4 目標；IPv6 與 AF_UNIX 連線原樣放行。
-- 攔截後以 `dup2` 接管 fd，原 socket 的選項（TCP_NODELAY 等）不會帶到新 fd；non-blocking connect 會回 0 而非 `EINPROGRESS`。
-- 不支援 UDP / QUIC；fake-IP 對 UDP 查詢（`SOCK_DGRAM`）放行。
-- 開啟「使用 LC bundle ID」的 app，`mainBundle.bundleIdentifier` 會是 LC 的 ID，這些 app 共用同一組 per-app 設定。
-- 設定在 app 啟動時讀取，改設定後要重開 app。
-- 只在 GitHub Actions 的 macOS runner 上測試過協定與攔截邏輯，iOS 真機行為未驗證。
+- **The bypass list only applies to the socket layer.** The system proxy settings used by URLSession have no per-host exclusion, so every URLSession request goes through the proxy.
+- fishhook can only rebind symbol references inside loaded images; it cannot catch `connect` calls that CFNetwork in the shared cache makes internally. That is why two layers are needed.
+- Only IPv4 targets are handled; IPv6 and AF_UNIX connections are passed through untouched.
+- After interception the fd is taken over with `dup2`, so the original socket options (TCP_NODELAY etc.) do not carry over to the new fd; a non-blocking connect returns 0 instead of `EINPROGRESS`.
+- UDP / QUIC are not supported; fake-IP is skipped for UDP lookups (`SOCK_DGRAM`).
+- Apps with "Use LC bundle ID" enabled report LC's bundle ID as `mainBundle.bundleIdentifier`, so they all share the same per-app setting.
+- Settings are read at app launch; relaunch the app after changing them.
+- Protocol and interception logic have only been tested on GitHub Actions macOS runners; real-device iOS behaviour is unverified.
 
-## 開發
+## Development
 
 ```
-Sources/Core    純 C：URL 解析、SOCKS5 / HTTP CONNECT、Fake-IP、略過規則
-Sources/ObjC    設定模型、fishhook / swizzle 攔截、入口角色判定
-Sources/iOS     浮動按鈕、設定頁（UIKit）
-Tests/Core      核心測試 + mock SOCKS5 / HTTP proxy（Linux / macOS 可跑）
-Tests/ObjC      macOS 上的端到端測試（設定、swizzle、fishhook、入口）
-build.sh        編出 arm64 iOS dylib 並 ad-hoc 簽名
+Sources/Core    Pure C: URL parsing, SOCKS5 / HTTP CONNECT, Fake-IP, bypass rules
+Sources/ObjC    Config model, fishhook / swizzle interception, entry role detection
+Sources/iOS     Floating button, settings screen (UIKit)
+Tests/Core      Core tests + mock SOCKS5 / HTTP proxy (run on Linux / macOS)
+Tests/ObjC      End-to-end tests on macOS (config, swizzle, fishhook, entry)
+build.sh        Builds the arm64 iOS dylib and ad-hoc signs it
 ```
 
-推送後 CI 會跑 `Tests/run_core.sh`（ubuntu + macos）、`Tests/run_objc.sh`、`build.sh`，並上傳 `AppProxy.dylib`。
+Every push runs `Tests/run_core.sh` (ubuntu + macos), `Tests/run_objc.sh` and `build.sh` on CI, and uploads `AppProxy.dylib` as an artifact. Pushing a `v*` tag (or running the Release workflow manually) runs the full test suite, builds, and publishes `AppProxy.dylib` to [Releases](../../releases).
 
-角色判定：行程有 `CFFIXED_USER_HOME` 環境變數即視為 LC guest app，掛網路攔截；沒有則視為 LC 本身，只掛浮動按鈕。
+Role detection: a process with the `CFFIXED_USER_HOME` environment variable is treated as an LC guest app and gets network interception; otherwise it is LC itself and only gets the floating button.
 
-## 授權
+## License
 
-`Sources/ObjC/fishhook.{c,h}` 來自 [facebook/fishhook](https://github.com/facebook/fishhook)，BSD 授權。
+`Sources/ObjC/fishhook.{c,h}` comes from [facebook/fishhook](https://github.com/facebook/fishhook), BSD license.
