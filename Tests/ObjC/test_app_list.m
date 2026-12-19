@@ -21,7 +21,7 @@ AP_TEST(scans_apps_sorted_by_display_name) {
     NSString *dir = [root stringByAppendingPathComponent:@"Applications"];
     make_app(dir, @"Beta.app", @{@"CFBundleIdentifier" : @"com.b", @"CFBundleDisplayName" : @"Beta App"});
     make_app(dir, @"Alpha.app", @{@"CFBundleIdentifier" : @"com.a", @"CFBundleDisplayName" : @"Alpha App"});
-    NSArray *items = [APAppList scanDirectories:@[dir]];
+    NSArray<APAppListItem *> *items = [APAppList scanDirectories:@[dir]];
     AP_ASSERT_EQ(items.count, 2);
     if (items.count == 2) {
         AP_ASSERT_NS_EQ(items[0].bundleID, "com.a");
@@ -33,7 +33,7 @@ AP_TEST(scans_apps_sorted_by_display_name) {
 AP_TEST(display_name_falls_back_to_bundle_name) {
     NSString *dir = [root stringByAppendingPathComponent:@"Fallback"];
     make_app(dir, @"Bar.app", @{@"CFBundleIdentifier" : @"com.bar", @"CFBundleName" : @"Bar"});
-    NSArray *items = [APAppList scanDirectories:@[dir]];
+    NSArray<APAppListItem *> *items = [APAppList scanDirectories:@[dir]];
     AP_ASSERT_EQ(items.count, 1);
     AP_ASSERT_NS_EQ(display(items, @"com.bar"), "Bar");
 }
@@ -52,7 +52,7 @@ AP_TEST(merges_directories_and_dedups_by_bundle_id) {
     make_app(d1, @"Dup.app", @{@"CFBundleIdentifier" : @"com.dup", @"CFBundleDisplayName" : @"First"});
     make_app(d2, @"Dup.app", @{@"CFBundleIdentifier" : @"com.dup", @"CFBundleDisplayName" : @"Second"});
     make_app(d2, @"New.app", @{@"CFBundleIdentifier" : @"com.new", @"CFBundleDisplayName" : @"New"});
-    NSArray *items = [APAppList scanDirectories:@[d1, d2]];
+    NSArray<APAppListItem *> *items = [APAppList scanDirectories:@[d1, d2]];
     AP_ASSERT_EQ(items.count, 2);
     AP_ASSERT_NS_EQ(display(items, @"com.dup"), "First");
     AP_ASSERT_NS_EQ(display(items, @"com.new"), "New");
