@@ -7,6 +7,7 @@
 //   ap_connect_target()                        建 socket 並連 127.0.0.1:kAPTargetPort，成功回 fd
 //   ap_echo_roundtrip(fd)                      送 "ping" 並驗證原樣回應
 //   ap_connect_listener_directly(port, ok)     直連監聽埠並斷言結果，證明流量未經代理
+//   AP_UTIL                                    static + unused：各測試只用到部分 helper
 #pragma once
 
 #import <Foundation/Foundation.h>
@@ -21,9 +22,11 @@
 #import "APConfig.h"
 #include "ap_test.h"
 
-static const uint16_t kAPTargetPort = 45678;
+#define AP_UTIL static __attribute__((unused))
 
-static APConfig *ap_cfg(NSString *url, NSString *dns) {
+AP_UTIL const uint16_t kAPTargetPort = 45678;
+
+AP_UTIL APConfig *ap_cfg(NSString *url, NSString *dns) {
     APConfig *c = [APConfig new];
     c.enabled = YES;
     c.proxyURL = url;
@@ -31,17 +34,17 @@ static APConfig *ap_cfg(NSString *url, NSString *dns) {
     return c;
 }
 
-static NSString *ap_socks_url(uint16_t port, NSString *cred) {
+AP_UTIL NSString *ap_socks_url(uint16_t port, NSString *cred) {
     return [NSString stringWithFormat:@"socks5://%@127.0.0.1:%d", cred ?: @"", port];
 }
 
-static int ap_connect_ipv4(int fd, const char *ip, uint16_t port) {
+AP_UTIL int ap_connect_ipv4(int fd, const char *ip, uint16_t port) {
     struct sockaddr_in a = {.sin_len = sizeof a, .sin_family = AF_INET, .sin_port = htons(port)};
     inet_pton(AF_INET, ip, &a.sin_addr);
     return connect(fd, (struct sockaddr *)&a, sizeof a);
 }
 
-static int ap_connect_target(void) {
+AP_UTIL int ap_connect_target(void) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return -1;
     if (ap_connect_ipv4(fd, "127.0.0.1", kAPTargetPort) != 0) {
@@ -53,14 +56,14 @@ static int ap_connect_target(void) {
     return fd;
 }
 
-static int ap_echo_roundtrip(int fd) {
+AP_UTIL int ap_echo_roundtrip(int fd) {
     const char msg[] = "ping";
     char buf[sizeof msg];
     if (send(fd, msg, sizeof msg - 1, 0) != sizeof msg - 1) return -1;
     return recv(fd, buf, sizeof msg - 1, 0) == sizeof msg - 1 && memcmp(buf, msg, sizeof msg - 1) == 0 ? 0 : -1;
 }
 
-static void ap_connect_listener_directly(uint16_t port, int expect_ok) {
+AP_UTIL void ap_connect_listener_directly(uint16_t port, int expect_ok) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     AP_ASSERT_EQ(ap_connect_ipv4(fd, "127.0.0.1", port) == 0, expect_ok);
     close(fd);
